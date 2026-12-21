@@ -11,6 +11,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 320)
         } detail: {
             VStack(spacing: 0) {
+                WorkspaceBar()
                 FilterBar()
                 Divider()
                 FileTableView()
@@ -26,6 +27,7 @@ struct ContentView: View {
                 Text("Entire Home").tag(SearchScope.everywhere)
             }
         }
+        .inspector(isPresented: $model.inspectorVisible) { FileInspector().inspectorColumnWidth(min: 250, ideal: 310, max: 450) }
         .quickLookPreview($model.previewURL, in: model.selectedURLs)
         .alert("Rename", isPresented: Binding(
             get: { model.renameTarget != nil },
@@ -63,6 +65,11 @@ struct NavigationToolbar: ToolbarContent {
             Button { model.goToEnclosingFolder() } label: { Label("Enclosing Folder", systemImage: "arrow.turn.left.up") }
                 .disabled(model.currentFolder == nil)
                 .help("Enclosing Folder (⌘↑)")
+            if model.isSearching {
+                Button { model.saveSearch() } label: { Label("Save Search", systemImage: "bookmark") }
+            }
+            Button { model.newTab() } label: { Label("New Tab", systemImage: "plus") }
+            Button { model.inspectorVisible.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             Button { model.newFolder() } label: { Label("New Folder", systemImage: "folder.badge.plus") }
                 .disabled(model.currentFolder == nil)
                 .help("New Folder (⇧⌘N)")
@@ -78,6 +85,11 @@ struct StatusBar: View {
             if model.isLoading {
                 ProgressView().controlSize(.small)
             }
+            if model.transferring { ProgressView().controlSize(.small) }
+            if let date = model.lastRefresh {
+                Text("Updated " + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
+            }
+            if let error = model.hotkeyError { Text(error) }
             Text(summary)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -98,7 +110,7 @@ struct StatusBar: View {
     private var summary: String {
         let count = model.rows.count
         var text = "\(count.formatted()) item\(count == 1 ? "" : "s")"
-        if model.truncated { text += " (newest \(AppModel.rowLimit.formatted()) shown)" }
+        if model.truncated { text += " (first \(AppModel.rowLimit.formatted()) shown)" }
         if !model.selectedIDs.isEmpty { text = "\(model.selectedIDs.count) of " + text + " selected" }
         return text
     }

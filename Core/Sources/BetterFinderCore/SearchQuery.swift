@@ -31,9 +31,9 @@ public struct SearchQuery: Equatable, Sendable {
         terms.isEmpty && excluded.isEmpty && categories.isEmpty && extensions.isEmpty && folders.isEmpty
     }
 
-    public func matches(_ item: FileItem) -> Bool {
+    public func matches(_ item: FileItem, spotlightMatchedTerms: Bool = false) -> Bool {
         let name = item.name
-        for term in terms where !name.localizedStandardContains(term) { return false }
+        for term in terms where !spotlightMatchedTerms && !name.localizedStandardContains(term) { return false }
         for term in excluded where name.localizedStandardContains(term) { return false }
         if !categories.isEmpty && !categories.contains(item.category) { return false }
         if !extensions.isEmpty && !extensions.contains(FileCategory.fileExtension(of: name)) { return false }
