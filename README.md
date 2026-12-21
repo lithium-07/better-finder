@@ -1,5 +1,29 @@
 # BetterFinder
 
+A native macOS app for finding your files: live recents, strong noise filters, and everyday file management. It runs alongside Finder (the Desktop and Open/Save dialogs stay Finder's).
+
+## Native app
+
+Requires macOS 14+ and the Swift toolchain (Command Line Tools are enough; Xcode is not needed).
+
+```
+make run-app       # build build/BetterFinder.app and open it
+make install-app   # copy it to ~/Applications
+make test          # run the core unit tests
+```
+
+- **Recents**: All Activity, Opened, Downloaded, Edited and Created, live from Spotlight. Downloaded counts items saved straight into ~/Downloads or with a web origin, not the insides of unzipped folders. Busy folders (exports, caches, app data: 20+ recent files) collapse into one row.
+- **Filters**: category chips (Documents, PDFs, Images…), time range, and noise toggles: code files, hidden/internal files, developer folders (node_modules, build, .git…), everything inside code repositories, ~/Library (iCloud Drive kept). Right-click to hide a folder from results. The status bar shows how many items are hidden and lets you peek at them.
+- **Search**: names (optionally contents) with operators: `invoice kind:pdf in:downloads -draft ext:png`. Scope to the current view or the entire home folder.
+- **File management**: Quick Look (Space), rename (Return), duplicate (⌘D), move/copy to…, drag and drop (⌥ to copy), copy/paste files, Move to Trash (⌘⌫), new folder (⇧⌘N), Show in Enclosing Folder (⌘R), favorites.
+- `BetterFinder.app/Contents/MacOS/BetterFinder --dump activity` prints what a recents view would show, for debugging filters.
+
+Layout: `Core/` is a separate Swift package (classification, filters, search parsing, recents rules, burst grouping) with the tests; `Sources/BetterFinder` is the SwiftUI app. Spotlight is queried through CoreServices' MDQuery, which reads ~50k results in about 2 s; NSMetadataQuery took over 100 s for the same results.
+
+## Python prototype
+
+The original Finder-only experiment, kept for reference.
+
 Experimental macOS activity views, without a GUI app. Requires Python 3.8+ and Spotlight.
 
 Run `make refresh` then `make open` to preview without installing a background service. Sort by Name descending in Finder, and drag desired folders into Favorites. Run `make install` to refresh every five minutes via a per-user LaunchAgent. `make status`, `make logs`, and `make uninstall` manage it.
