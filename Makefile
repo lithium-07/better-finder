@@ -33,3 +33,10 @@ preferences:
 dependencies:
 	@echo "=== Dependencies ==="
 	@for cmd in python3 swift sqlite3 mdfind mdls; do command -v "$$cmd" || echo "$$cmd not found"; done
+
+PYTHON ?= python3
+.PHONY: install refresh open status uninstall logs
+install refresh open status uninstall:
+	@$(PYTHON) betterfinder.py $@
+logs:
+	@tail -n 50 "$$HOME/Library/Application Support/BetterFinder/"*.log
