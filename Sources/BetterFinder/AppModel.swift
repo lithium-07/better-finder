@@ -132,6 +132,7 @@ final class AppModel {
     var inspectorVisible = false
     private var loadSequence = 0
     private var filterSequence = 0
+    private var contentQuery: SearchQuery?
     var pinned = (UserDefaults.standard.stringArray(forKey: "pins") ?? []).map { URL(fileURLWithPath: $0) } {
         didSet { UserDefaults.standard.set(pinned.map(\.path), forKey: "pins") }
     }
@@ -257,9 +258,10 @@ final class AppModel {
         watcher = nil
         rawItems = []
         isLoading = true
+        contentQuery = filters.searchContents && isSearching ? query : nil
         sourceIsSpotlightSearch = usesSpotlightSearch
 
-        if usesSpotlightSearch || (isSearching && filters.searchContents && currentRecents != nil) {
+        if usesSpotlightSearch || contentQuery != nil {
             let scope = searchScope == .everywhere ? home : (currentFolder ?? home)
             startSpotlight(SpotlightQueries.search(query, contents: filters.searchContents), scope: scope, gen: gen)
         } else if let kind = currentRecents {
@@ -323,9 +325,9 @@ final class AppModel {
         filterSequence += 1
         let sequence = filterSequence
         let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)
-        let matched = filters.searchContents && isSearching
+        let matched = contentQuery == self.query
         let folderScope = sourceIsSpotlightSearch && searchScope == .everywhere ? nil : currentFolder
-        let query = query
+        let query = self.query
         let applyQuery = isSearching
         let home = home
         let repositories = repositories
@@ -362,6 +364,10 @@ final class AppModel {
                 rows = kept.map { FileRow(item: $0.0, date: $0.1, home: home, kindFilter: kind) }
             }
             if Task.isCancelled { return }
+            // A real folder and its synthetic group can both appear in Downloaded.
+            // Prefer the protected group so a URL always identifies just one row.
+            let groups = Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id })
+            if !groups.isEmpty { rows.removeAll { $0.groupCount == nil && groups.contains($0.id) } }
             rows.sort(using: order)
             let truncated = rows.count > limit
             if truncated { rows = Array(rows.prefix(limit)) }
