@@ -79,6 +79,8 @@ final class AppModel {
                 searchText = ""
             }
             selectedIDs = []
+            renameTarget = nil
+            showEverything = false
             reload()
         }
     }
@@ -546,12 +548,14 @@ final class AppModel {
     }
 
     func newFolder() {
-        guard let folder = currentFolder else { return }
+        guard !transferring, let folder = currentFolder else { return }
         let url = FileNaming.unique("untitled folder", in: folder)
         perform("create a folder") {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             self.pendingSelection = url.standardizedFileURL
-            self.beginRename(url)
+            // The new directory is not in the asynchronous folder snapshot yet.
+            self.renameTarget = url
+            self.renameText = url.lastPathComponent
         }
     }
 

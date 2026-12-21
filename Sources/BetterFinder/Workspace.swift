@@ -73,6 +73,7 @@ extension AppModel {
     }
 
     private func apply(_ tab: BrowserTab) {
+        renameTarget = nil
         restoring = true
         selection = tab.location
         searchText = tab.text
