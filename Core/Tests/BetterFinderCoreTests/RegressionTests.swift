@@ -47,3 +47,24 @@ import Testing
         #expect(detector.isRepositoryRoot(root))
     }
 }
+
+@Suite struct ResultPolicyTests {
+    @Test func changingSortIncludesPreviouslyHiddenRows() {
+        let rows = Array(0...5000)
+        #expect(ResultPolicy.page(rows, limit: 5000, by: <).last == 4999)
+        #expect(ResultPolicy.page(rows, limit: 5000, by: >).first == 5000)
+    }
+
+    @Test func rejectsGroupsMixedSelectionsAndStaleURLs() {
+        let file = home.appendingPathComponent("report.pdf")
+        let group = home.appendingPathComponent("Exports")
+        func allowed(_ urls: [URL]) -> Bool {
+            ResultPolicy.permitsActions(urls, visible: [file, group], groups: [group])
+        }
+        #expect(allowed([file]))
+        #expect(!allowed([group]))
+        #expect(!allowed([file, group]))
+        #expect(!allowed([home]))
+        #expect(!allowed([]))
+    }
+}

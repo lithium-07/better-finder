@@ -130,6 +130,7 @@ final class AppModel {
     var searchError: String?
     var transferring = false
     var inspectorVisible = false
+    @ObservationIgnored private var timeoutTask: Task<Void, Never>?
     private var loadSequence = 0
     private var filterSequence = 0
     private var contentQuery: SearchQuery?
@@ -244,6 +245,7 @@ final class AppModel {
     func reload() {
         searchTask?.cancel()
         filterTask?.cancel()
+        timeoutTask?.cancel()
         selectedIDs = []
         previewURL = nil
         rows = []
@@ -280,16 +282,25 @@ final class AppModel {
         let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: { [weak self] message in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.timeoutTask?.cancel()
                 self.searchError = message
                 self.isLoading = false
             }
         }) { [weak self] items in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.timeoutTask?.cancel()
+                self.searchError = nil
                 self.lastRefresh = Date()
                 self.rawItems = items
                 self.refilter()
             }
+        }
+        timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, let self, self.generation == gen, self.lastRefresh == nil else { return }
+            self.searchError = "Spotlight is taking longer than expected. Check indexing and access, or retry."
+            self.isLoading = false
         }
         spotlight = search
         search.start()
@@ -368,10 +379,15 @@ final class AppModel {
             // Prefer the protected group so a URL always identifies just one row.
             let groups = Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id })
             if !groups.isEmpty { rows.removeAll { $0.groupCount == nil && groups.contains($0.id) } }
-            rows.sort(using: order)
             let truncated = rows.count > limit
-            if truncated { rows = Array(rows.prefix(limit)) }
-            let finalRows = rows
+            let finalRows = ResultPolicy.page(rows, limit: limit) { a, b in
+                for comparator in order {
+                    let result = comparator.compare(a, b)
+                    if result != .orderedSame { return result == .orderedAscending }
+                }
+                return a.item.path < b.item.path
+            }
+            if Task.isCancelled { return }
             let hiddenCount = hidden
             await MainActor.run {
                 guard self.generation == gen, self.filterSequence == sequence else { return }
@@ -612,9 +628,8 @@ final class AppModel {
     }
 
     func canAct(_ urls: [URL]) -> Bool {
-        !transferring && !urls.isEmpty && urls.allSatisfy { url in
-            rows.contains { $0.id == url && $0.groupCount == nil }
-        }
+        !transferring && ResultPolicy.permitsActions(urls, visible: Set(rows.map(\.id)),
+            groups: Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id }))
     }
 
     private func background(_ action: String, _ work: @escaping @Sendable () throws -> Void) {
