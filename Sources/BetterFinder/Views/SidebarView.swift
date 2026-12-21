@@ -1,0 +1,65 @@
+import BetterFinderCore
+import SwiftUI
+
+struct SidebarView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        List(selection: $model.selection) {
+            Section("Recents") {
+                ForEach(RecentsKind.allCases) { kind in
+                    Label(kind.title, systemImage: kind.symbol)
+                        .tag(SidebarItem.recents(kind))
+                }
+            }
+
+            Section("Locations") {
+                ForEach(model.locations, id: \.self) { url in
+                    folderRow(url, symbol: symbol(for: url))
+                }
+            }
+
+            Section {
+                ForEach(model.favorites, id: \.self) { url in
+                    folderRow(url, symbol: "folder")
+                        .contextMenu {
+                            Button("Remove from Favorites") { model.removeFavorite(url) }
+                            Button("Reveal in Finder") { model.revealInFinder([url]) }
+                        }
+                }
+                .onMove { model.favorites.move(fromOffsets: $0, toOffset: $1) }
+            } header: {
+                HStack {
+                    Text("Favorites")
+                    Spacer()
+                    Button { model.addFavoriteFromPanel() } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .help("Add a folder to Favorites")
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private func folderRow(_ url: URL, symbol: String) -> some View {
+        Label(model.displayName(for: url), systemImage: symbol)
+            .tag(SidebarItem.folder(url))
+            .help(url.abbreviatedPath(home: model.home))
+            .dropDestination(for: URL.self) { urls, _ in
+                model.drop(urls, into: url)
+            }
+    }
+
+    private func symbol(for url: URL) -> String {
+        if url == model.home { return "house" }
+        switch url.lastPathComponent {
+        case "Desktop": return "menubar.dock.rectangle"
+        case "Documents": return "doc"
+        case "Downloads": return "arrow.down.circle"
+        case "com~apple~CloudDocs": return "icloud"
+        case "Applications": return "square.grid.3x3"
+        default: return "folder"
+        }
+    }
+}
