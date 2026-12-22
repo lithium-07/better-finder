@@ -4,6 +4,14 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 
 ## [Unreleased]
 
+### v0.5 — Safe everyday file management
+- Added: progress and Cancel for copies, moves and trashing, with a summary of any items that failed.
+- Added: Edit › Undo (⌘Z) for move, rename, trash, copy, duplicate and new folder.
+- Changed: copies never leave half-written files, moves to other disks keep the original until the copy completes, and nothing is ever overwritten.
+- Added: checks for free space, read-only destinations and items that no longer exist before an operation starts. Trashing more than 10 items asks first.
+- Added: an app icon; window size, column layout, sort order and start location are remembered; the global shortcut is configurable.
+- Added: `make operations` runs the file-operation tests on temporary disk images.
+
 ### v0.4 — Performance and incremental updates
 - Faster: filtering 64k items takes 0.13 s (was 1.3 s); folder-only searches like `in:downloads` take 0.14 s (were 17 s).
 - Added: Recents open instantly with the rows from your last visit, then update live.

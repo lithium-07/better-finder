@@ -8,6 +8,7 @@ help:
 	@echo "make test     - run the native app's unit tests"
 	@echo "make install-app - copy BetterFinder.app to ~/Applications"
 	@echo "make fixtures - check Recents against disposable Spotlight fixtures (local only)"
+	@echo "make operations - file-operation matrix on temporary disk images (local only)"
 	@echo "make doctor - run read-only macOS diagnostics"
 	@echo "make system | spotlight | metadata | preferences | dependencies"
 
@@ -46,18 +47,24 @@ install refresh open status uninstall:
 logs:
 	@tail -n 50 "$$HOME/Library/Application Support/BetterFinder/"*.log
 
-.PHONY: app run-app test install-app fixtures
+.PHONY: app run-app test install-app fixtures operations
 app:
 	@./scripts/build-app.sh
 
 run-app: app
 	@open build/BetterFinder.app
 
+# With the Command Line Tools, the first build after the build configuration changes (including
+# environment variables) sometimes fails to load Swift Testing's macro plugin; the next build
+# succeeds. Retry up to twice when that specific error appears.
 test:
 	@mkdir -p build
-	@set -o pipefail; swift test --package-path Core 2>&1 | tee build/test.log || { \
-		grep -q "plugin for module 'TestingMacros' not found" build/test.log || exit 1; \
-		swift package --package-path Core clean && swift test --package-path Core; }
+	@for attempt in 1 2 3; do \
+		set -o pipefail; swift test --package-path Core 2>&1 | tee build/test.log; status=$$?; \
+		if [ $$status -eq 0 ]; then exit 0; fi; \
+		grep -q "plugin for module 'TestingMacros' not found" build/test.log || exit $$status; \
+		echo "Swift Testing macro plugin failed to load; retrying ($$attempt)…"; \
+	done; exit 1
 
 install-app: app
 	@mkdir -p "$$HOME/Applications"
@@ -67,3 +74,6 @@ install-app: app
 
 fixtures:
 	@./scripts/recents-fixtures.sh
+
+operations:
+	@./scripts/operations-matrix.sh

@@ -2,7 +2,7 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**v0.3–v0.4 (done in code; v0.3 exit check on a test account pending).** Next milestone: v0.5.
+**v0.3–v0.5 (done in code; manual exit checks pending).** Next milestone: v0.6.
 
 **Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
@@ -48,12 +48,14 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.5 — Safe everyday file management
 
-- [ ] Add transfer progress, cancellation and per-item outcomes. Handle collisions, partial copies, low disk space, read-only destinations and disconnected volumes without overwriting unrelated files.
-- [ ] Add Undo where safe, confirm large destructive operations and revalidate selected items before acting. Protect synthetic group rows across keyboard, menu, paste and drag paths.
-- [ ] Polish the app icon, toolbar, table widths and sidebar. Persist window layout, folder sorting and startup location. Make shortcuts configurable and document them.
-- [ ] Test tabs, pins, saved searches, breadcrumb navigation, inspector and Quick Look with duplicate filenames and moved files.
+- [x] Add transfer progress, cancellation and per-item outcomes. Handle collisions, partial copies, low disk space, read-only destinations and disconnected volumes without overwriting unrelated files. *Done: FileOperationEngine (BetterFinderCore): status-bar progress and Cancel, per-item outcomes, atomic copies via hidden temporary names, cross-volume moves that delete the original only after a complete copy, free-space, read-only and missing-destination preflight. Verified on disk images by `make operations`.*
+- [x] Add Undo where safe, confirm large destructive operations and revalidate selected items before acting. Protect synthetic group rows across keyboard, menu, paste and drag paths. *Done: Edit › Undo for move, rename, trash, copy, duplicate and new folder (copies go to the Trash, never deleted outright; undo never overwrites); confirmation above 10 items to trash; selections revalidated before acting; group rows blocked on every action path.*
+- [x] Polish the app icon, toolbar, table widths and sidebar. Persist window layout, folder sorting and startup location. Make shortcuts configurable and document them. *Done: app icon, remembered window frame, column layout and sort order (Recents and folders separately), start location and global shortcut in Settings › General, docs/shortcuts.md. Only the global shortcut is configurable; menu shortcuts follow macOS conventions.*
+- [ ] Test tabs, pins, saved searches, breadcrumb navigation, inspector and Quick Look with duplicate filenames and moved files. *Partly done: pins with duplicate names are labelled with their folder, and moved pins explain themselves. Tabs, saved searches, breadcrumbs, inspector and Quick Look still need a manual pass with duplicate and moved files.*
 
 **Exit check.** Run the operation matrix on disposable fixtures. Confirm original contents survive failed or cancelled copies, moves report the actual source and destination state, and stale or grouped selections cannot affect unintended files. Validate keyboard-only use and light and dark appearance.
+
+*Status: the operation matrix passes (`make operations`). Keyboard-only and light/dark checks need a person at the screen.*
 
 ## v0.6 — First external GitHub beta
 
