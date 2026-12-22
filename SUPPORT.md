@@ -7,7 +7,7 @@
 ## What is supported
 
 - **macOS:** the two most recent major versions, plus macOS 14 (Sonoma) for 1.x. The [compatibility page](docs/compatibility.md) lists what has actually been tested.
-- **Macs:** Apple silicon. Intel is supported from the first release that passes the Intel row of the [manual test plan](docs/manual-test-plan.md).
+- **Macs:** Apple silicon only. Intel Macs are not supported.
 - **Install methods:** the signed DMG, Homebrew (`brew install --cask lithium-07/tap/betterfinder`), or building from source.
 
 ## Versions and patches

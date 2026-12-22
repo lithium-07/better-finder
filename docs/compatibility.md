@@ -9,9 +9,7 @@ This page records what has actually been tested. Anything not listed is untested
 | 27.3 | Apple M5 Pro (arm64) | Unit tests; `make fixtures` (Spotlight and live updates); `make operations` (disk images: cross-volume, out-of-space, read-only); benchmarks on a 64k-item developer home folder; daily use | Pass | 2026-12-22 |
 | 15 (GitHub `macos-15` runner) | arm64 | `make test`, `make app` (build only, no UI) | Pass | every push |
 | 14 (minimum) | — | not yet tested | — | — |
-| any | Intel (x86_64) | not yet tested; the build script produces an arm64-only app | — | — |
-
-**Not supported in 1.0:** Intel Macs, until a universal build is added and tested; macOS 13 and earlier, which lack APIs the app uses.
+**Apple silicon only.** BetterFinder is built for arm64 only; Intel Macs are not supported. macOS 13 and earlier are not supported either: they lack APIs the app uses.
 
 ## Storage providers
 

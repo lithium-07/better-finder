@@ -50,7 +50,6 @@ Use disposable files.
 ## 6. Compatibility (v0.8)
 
 Repeat sections 1 and 2 on macOS 14 and on the latest macOS. Then:
-- [ ] Intel Mac, from the universal DMG.
 - [ ] An iCloud Drive folder with files not downloaded to this Mac. Browsing doesn't download them.
 - [ ] An external drive and a network share. Search a folder on them; results appear, with the "searched directly" note.
 - [ ] Sleep for 10 minutes with BetterFinder open, then wake. The view re-syncs.

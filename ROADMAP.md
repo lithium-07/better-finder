@@ -76,7 +76,7 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.8 — Compatibility and recovery
 
-- [ ] Exercise macOS 14 and the latest supported macOS, Apple silicon and Intel where supported. Publish the actual test matrix and state any unsupported combinations. *Started: docs/compatibility.md records the real matrix (macOS 27.3 on Apple silicon fully, macOS 15 CI build and tests). macOS 14 and Intel still need testing; Intel isn't supported until a universal build exists.*
+- [ ] Exercise macOS 14 and the latest supported macOS, Apple silicon and Intel where supported. Publish the actual test matrix and state any unsupported combinations. *Started: docs/compatibility.md records the real matrix (macOS 27.3 on Apple silicon fully, macOS 15 CI build and tests). macOS 14 still needs testing. Decision: Apple silicon only; Intel is not supported.*
 - [ ] Test iCloud placeholders, offline files, external drives, Spotlight-disabled folders, permission changes, sleep/wake and a damaged cache. Avoid downloading cloud contents during passive scans. *Done in code: Volumes sidebar, direct search on drives Spotlight doesn't index (bounded, no content reads, so no iCloud downloads), recovery from revoked access, sleep/wake, mounts and a damaged cache. Behavior per storage provider is documented; network shares are untested.*
 - [ ] Check VoiceOver labels, focus order, contrast, narrow windows and shortcut conflicts. Repeat performance tests on a large developer workspace. *Started: row and toolbar labels for VoiceOver, decorative icons hidden. A hands-on VoiceOver, contrast and narrow-window pass is still needed; performance was measured on a 64k-item developer home folder (docs/benchmarks.md).*
 
