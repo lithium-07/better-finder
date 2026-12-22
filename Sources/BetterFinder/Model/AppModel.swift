@@ -27,6 +27,13 @@ final class AppModel {
             selectedIDs = []
             renameTarget = nil
             showEverything = false
+            rememberLocation()
+            // Recents and folders keep separate sort orders.
+            if (oldValue.map { if case .folder = $0 { true } else { false } } ?? false) != (currentFolder != nil) {
+                applyingSort = true
+                sortOrder = savedSort()
+                applyingSort = false
+            }
             reload()
         }
     }
@@ -70,8 +77,12 @@ final class AppModel {
     var truncated = false
     var isLoading = false
     var sortOrder: [KeyPathComparator<FileRow>] = [KeyPathComparator(\FileRow.date, order: .reverse)] {
-        didSet { if lastRefresh != nil { refilter() } }
+        didSet {
+            if !applyingSort { saveSort() }
+            if lastRefresh != nil { refilter() }
+        }
     }
+    @ObservationIgnored var applyingSort = false
     var diagnostics = LoadDiagnostics()
     var filtering = false
     /// Spotlight has results and is converting them (shown as "Reading N results…").
@@ -126,6 +137,8 @@ final class AppModel {
     var activeTab = 0
     var restoring = false
     var hotkeyError: String?
+    /// Bumped when preferences stored outside observed properties change, so Settings re-reads them.
+    var hotKeyRevision = 0
 
     // MARK: Editing state
 
@@ -156,6 +169,12 @@ final class AppModel {
         }
         favorites = (UserDefaults.standard.stringArray(forKey: "favorites") ?? []).map { URL(fileURLWithPath: $0) }
         showAccessOnboarding = !accessOnboarded
+        restoring = true
+        selection = initialSelection()
+        restoring = false
+        applyingSort = true
+        sortOrder = savedSort()
+        applyingSort = false
         reload()
         refreshAccess()
     }

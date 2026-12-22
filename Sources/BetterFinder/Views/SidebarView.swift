@@ -22,8 +22,13 @@ struct SidebarView: View {
 
             if !model.pinned.isEmpty {
                 Section("Pinned") {
+                    let labels = model.pinLabels
                     ForEach(model.pinned, id: \.self) { url in
-                        Button(url.lastPathComponent) { model.open([url]) }.buttonStyle(.plain).help(url.path)
+                        let missing = !FileManager.default.fileExists(atPath: url.path)
+                        Button(labels[url] ?? url.lastPathComponent) { model.openPin(url) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(missing ? .secondary : .primary)
+                            .help(missing ? "Missing: \(url.path)" : url.path)
                             .contextMenu {
                                 Button("Unpin") { model.pinned.removeAll { $0 == url } }
                                 Button("Reveal in Finder") { model.revealInFinder([url]) }

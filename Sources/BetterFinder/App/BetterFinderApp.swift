@@ -17,6 +17,7 @@ struct BetterFinderApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 480)
+                .background(WindowFrameAutosave(name: "BetterFinderMainWindow"))
         }
         .commands { AppCommands(model: model) }
 
@@ -35,11 +36,10 @@ struct BetterFinderApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
-    private let shortcut = GlobalShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when launched as a bare executable (`swift run`) rather than from the .app bundle.
-        if !shortcut.register() { model.hotkeyError = "Shortcut unavailable (⌃⌥⌘F)" }
+        model.applyHotKey(HotKeyPreset.saved)
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }

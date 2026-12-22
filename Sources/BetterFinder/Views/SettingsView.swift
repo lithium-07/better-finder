@@ -74,9 +74,34 @@ struct CacheSettingsSection: View {
     }
 }
 
+struct GeneralSettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let _ = model.hotKeyRevision
+        Form {
+            Picker("Open new windows in", selection: Binding(
+                get: { model.startLocation }, set: { model.startLocation = $0; model.hotKeyRevision += 1 })) {
+                ForEach(StartLocation.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Bring BetterFinder forward", selection: Binding(
+                get: { model.hotKeyPreset }, set: { model.hotKeyPreset = $0 })) {
+                ForEach(HotKeyPreset.allCases) { Text($0.title).tag($0) }
+            }
+            if let error = model.hotkeyError {
+                Text(error).foregroundStyle(.orange)
+            }
+            Text("The shortcut works while BetterFinder is running. See Help › Keyboard Shortcuts for the rest.")
+                .foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+    }
+}
+
 struct SettingsView: View {
     var body: some View {
         TabView {
+            GeneralSettingsView().tabItem { Label("General", systemImage: "gearshape") }
             FilterSettingsView().tabItem { Label("Filters", systemImage: "line.3.horizontal.decrease.circle") }
             FolderAccessSettings().tabItem { Label("Folder Access", systemImage: "lock.shield") }
         }

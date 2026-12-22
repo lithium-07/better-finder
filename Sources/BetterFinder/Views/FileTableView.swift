@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 struct FileTableView: View {
     @Environment(AppModel.self) private var model
+    /// Column widths, order and visibility (right-click a column header), kept per window.
+    @SceneStorage("BetterFinder.columns") private var columns = TableColumnCustomization<FileRow>()
 
     var body: some View {
         table
@@ -68,26 +70,34 @@ struct FileTableView: View {
 
     private var table: some View {
         @Bindable var model = model
-        return Table(of: FileRow.self, selection: $model.selectedIDs, sortOrder: $model.sortOrder) {
+        return Table(of: FileRow.self, selection: $model.selectedIDs, sortOrder: $model.sortOrder,
+                     columnCustomization: $columns) {
             TableColumn("Name", value: \FileRow.name) { (row: FileRow) in NameCell(row: row) }
                 .width(min: 200, ideal: 340)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn(Text(model.dateColumnTitle), value: \FileRow.date) { (row: FileRow) in
                 SecondaryCell(text: row.dateText)
             }
             .width(min: 110, ideal: 160)
+            .customizationID("date")
             TableColumn("Activity", value: \FileRow.activity) { (row: FileRow) in
                 SecondaryCell(text: row.activity)
             }.width(min: 72, ideal: 96)
+            .customizationID("activity")
             TableColumn("Kind", value: \FileRow.kind) { (row: FileRow) in SecondaryCell(text: row.kind) }
                 .width(min: 60, ideal: 90)
+            .customizationID("kind")
             TableColumn("Where", value: \FileRow.location) { (row: FileRow) in
                 SecondaryCell(text: row.location, truncation: .head)
             }
             .width(min: 100, ideal: 240)
+            .customizationID("location")
             TableColumn("Size", value: \FileRow.size) { (row: FileRow) in
                 SecondaryCell(text: row.sizeText)
             }
             .width(min: 55, ideal: 75)
+            .customizationID("size")
         } rows: {
             ForEach(model.rows) { (row: FileRow) in
                 if row.groupCount == nil {
