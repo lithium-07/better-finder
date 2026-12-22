@@ -65,7 +65,25 @@ scripts/update-cask.sh --download     # sets version and sha256 from the publish
 cp Casks/betterfinder.rb ../homebrew-tap/Casks/ && (cd ../homebrew-tap && git commit -am "betterfinder $(cat ../better-finder/VERSION)" && git push)
 ```
 
-Users then install with `brew install --cask lithium-07/tap/betterfinder`, upgrade with `brew upgrade --cask betterfinder`, and remove with `brew uninstall --cask betterfinder`. Add `--zap` to also remove settings and the cache.
+Prerelease versions (`1.0.0-beta.1`) update `Casks/betterfinder@beta.rb` instead, so the stable cask only ever offers stable builds:
+
+```
+scripts/update-cask.sh --download     # VERSION 1.0.0-beta.1 → Casks/betterfinder@beta.rb
+cp Casks/betterfinder@beta.rb ../homebrew-tap/Casks/ && (cd ../homebrew-tap && git add Casks && git commit -m "betterfinder@beta $(cat ../better-finder/VERSION)" && git push)
+```
+
+Users then install with `brew install --cask lithium-07/tap/betterfinder` (testers: `…/betterfinder@beta`), upgrade with `brew upgrade --cask betterfinder`, and remove with `brew uninstall --cask betterfinder`. Add `--zap` to also remove settings and the cache. The two casks conflict, so a tester moving to 1.0 uninstalls the beta first.
+
+## The 1.0 beta
+
+No releases are published before 1.0 except the tester beta (see the release policy in ROADMAP.md):
+
+1. Set `VERSION` to `1.0.0-beta.1` and add a `## [1.0.0-beta.1] - YYYY-MM-DD` section to CHANGELOG.md.
+2. Merge to `main`, wait for CI, then `git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1`.
+3. The Release workflow publishes a prerelease and the signed-dmg job attaches the notarized DMG.
+4. Update the beta cask as above. Testers run `brew install --cask lithium-07/tap/betterfinder@beta`.
+
+The app's About panel and Diagnostics show the full version (`1.0.0-beta.1`); macOS itself sees `1.0.0`, because it only accepts numbers there.
 
 ## Updates, rollback and copies
 

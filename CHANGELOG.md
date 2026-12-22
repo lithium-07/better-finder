@@ -1,10 +1,12 @@
 # Changelog
 
-All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.md](ROADMAP.md).
+All notable changes to BetterFinder. The v0.x milestones in [ROADMAP.md](ROADMAP.md) were never released: the first published version is the 1.0 beta.
 
 ## [Unreleased]
 
-### v0.8 — Compatibility and recovery (in progress)
+Everything below goes into the 1.0 beta (`1.0.0-beta.1`). Rename this section when tagging it.
+
+### v0.8–v0.9 — Compatibility, recovery and release preparation
 - Added: a Volumes section in the sidebar for external drives, disk images and network shares.
 - Added: searching a folder on another drive also walks it directly, so drives Spotlight doesn't index still return results.
 - Added: VoiceOver labels for file rows and group rows.
@@ -16,12 +18,9 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 - Fixed: after a rebuild or reinstall while BetterFinder was open, macOS silently blocked its folder access and the app blamed the privacy settings. It now detects this and offers **Relaunch**; `make run-app` relaunches a running copy and `make app` warns about one.
 - Improved: memory use on a 66k-item Recents view is down from 162 MB to about 130 MB, filtering is faster (0.13 s → 0.10 s), and files that apps rewrite in hidden folders no longer make the window re-filter every few seconds (CPU in front ~5% → under 1%).
 - Added: the MIT License. The app's About panel shows the copyright, and the disk image includes LICENSE.txt.
+- Added: a `betterfinder@beta` Homebrew cask for testers. About and Diagnostics show prerelease versions such as 1.0.0-beta.1.
 
-## [0.6.0] — not yet tagged
-
-First external beta. Covers the v0.3–v0.6 milestones; tag it once the manual exit checks in ROADMAP.md pass.
-
-### v0.6 — First GitHub beta
+### v0.6 — Documented beta preparation
 - Fixed: folder access stopped working after each rebuild even though System Settings showed it as allowed.
 - Changed: no first-run access sheet. Access is checked quietly, and BetterFinder only speaks up when a folder is actually refused.
 - Changed: `make install` installs the native app; the Python prototype's commands moved to `make legacy-*`.

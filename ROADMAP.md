@@ -2,7 +2,9 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**v0.3–v0.6 (done in code; manual exit checks and screenshots pending).** Next milestone: v0.7.
+**Release policy (decided December 2026).** No public releases before 1.0. The milestones below are internal checkpoints, not tags. The one exception is a signed **1.0 beta** (`v1.0.0-beta.N`, a GitHub prerelease) installed by testers with `brew install --cask lithium-07/tap/betterfinder@beta`; it runs the v0.9 trial and is the first real run of the signed release job. `v1.0.0` is the first stable release.
+
+**Status.** v0.3–v0.8 are done in code. What remains is manual: the checks in docs/manual-test-plan.md (clean account, keyboard-only, VoiceOver, contrast, macOS 14, screenshots), the beta trial with three testers, and the v1.0 release.
 
 **Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
@@ -62,7 +64,7 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 - [x] Make the native app the default install target. Move legacy Python commands behind explicit names and document cleanup of the old LaunchAgent. Preserve user files during uninstall. *Done: `make install` and `make uninstall`/`uninstall-all` for the native app; prototype commands are `make legacy-*`, `make legacy-uninstall` removes its LaunchAgent, and install warns if it is still present.*
 - [x] Choose a license with maintainer approval. Add contribution, privacy and security guidance, a changelog and bug templates requesting redacted diagnostics. *Done: MIT License (LICENSE), plus CONTRIBUTING, PRIVACY, SECURITY, CHANGELOG and issue and PR templates.*
 - [ ] Publish a quick start, screenshots using sample data, an unopened-download demo, troubleshooting steps, supported versions and known limitations. *Partly done: README quick start, Help › Add a Sample Download (the unopened-download demo), troubleshooting, supported versions and limitations. Screenshots with sample data still need someone at the screen.*
-- [x] Require passing core tests and a release build on the tagged commit. Embed version, build number and commit identity. Publish a GitHub prerelease with reproducible source-build instructions. Keep public binary distribution for v0.7. *Done: CI checks the embedded build identity; `.github/workflows/release.yml` tests, builds, checks the tag against VERSION and the embedded commit, and publishes a source-only prerelease with notes from CHANGELOG.*
+- [x] Require passing core tests and a release build on the tagged commit. Embed version, build number and commit identity. Publish a GitHub prerelease with reproducible source-build instructions. Keep public binary distribution for v0.7. *Done: CI checks the embedded build identity; `.github/workflows/release.yml` tests, builds, checks the tag against VERSION and the embedded commit, and publishes a release with notes from CHANGELOG (prerelease for `-beta` versions). Per the release policy, no v0.x release is published.*
 
 **Exit check.** A tester on a clean account can build, launch, grant access, find the sample PDF and uninstall using only the documentation. Confirm the native install does not start the legacy service.
 
@@ -85,14 +87,14 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 ## v0.9 — Release candidate
 
 - [ ] Freeze features. Triage beta reports and clear all open data-loss, privacy, missing-results and crash blockers. Add a regression test or reproducible manual check for each fix. *Prepared: P0/P1 definitions below, bug forms that ask for Diagnostics, and docs/manual-test-plan.md. Needs beta reports.*
-- [ ] Publish a signed release candidate and test clean install, upgrade from the beta, rollback and uninstall. Compare performance with v0.4 on the same fixtures. *Prepared: the release workflow, signed-DMG job and benchmark method for the comparison with v0.4. Needs signing credentials.*
+- [ ] Publish the signed 1.0 beta (`v1.0.0-beta.1`, prerelease) and test clean install, upgrade between betas, rollback and uninstall through Homebrew. Compare performance with v0.4 on the same fixtures. *Prepared: signing and notarization verified locally; `Casks/betterfinder@beta.rb`, prerelease versions (BFVersion) and `scripts/update-cask.sh` routing. Performance compared in docs/benchmarks.md.*
 - [ ] Run a seven-day daily-use trial with at least three independent testers. Record failures, fixes and any accepted lower-priority issues. *Prepared: section 7 of docs/manual-test-plan.md. Needs testers.*
 
 **Exit check.** The exact candidate passes CI and the manual matrix. No unresolved P0 or P1 issues remain. Release notes describe known limitations and recovery steps.
 
 ## v1.0 — Stable release
 
-- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together. *Prepared: `git tag v1.0.0` triggers a non-prerelease release; Casks/betterfinder.rb and scripts/update-cask.sh are ready.*
+- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together. *Prepared: `git tag v1.0.0` triggers a non-prerelease release; Casks/betterfinder.rb and scripts/update-cask.sh are ready. Retire the beta cask (or point it at 1.0) at the same time.*
 - [ ] Publish support channels, security reporting instructions, compatibility guarantees and a patch-release process. *Done: SUPPORT.md (channels, compatibility guarantees, patch process), SECURITY.md.*
 - [ ] Repeat the download-to-Recents smoke test from the public installation instructions and verify the published checksums. *Prepared: section 1 of docs/manual-test-plan.md and the checksum steps in docs/releasing.md.*
 

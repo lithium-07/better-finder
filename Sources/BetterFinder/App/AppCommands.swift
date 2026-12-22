@@ -14,6 +14,15 @@ struct AppCommands: Commands {
     var body: some Commands {
         // Like Finder and Safari: ⌘W closes the current tab (or the window when it has one tab), and
         // ⌘⇧W closes the window. ⌘⌥W stays free for the system's Close All.
+        // The standard About panel shows CFBundleShortVersionString, which drops "-beta.1".
+        CommandGroup(replacing: .appInfo) {
+            Button("About BetterFinder") {
+                NSApp.orderFrontStandardAboutPanel(options: [
+                    .applicationVersion: BuildInfo.version,
+                    .version: "\(BuildInfo.build), \(BuildInfo.commit)",
+                ])
+            }
+        }
         CommandGroup(replacing: .saveItem) {
             Button(model.tabs.count > 1 && Self.mainWindowIsKey ? "Close Tab" : "Close") {
                 if model.tabs.count > 1 && Self.mainWindowIsKey {

@@ -3,7 +3,8 @@ import Foundation
 
 /// Version, build number and commit embedded by scripts/build-app.sh.
 enum BuildInfo {
-    static var version: String { value("CFBundleShortVersionString") ?? "dev" }
+    /// The full version, including any prerelease suffix (1.0.0-beta.1).
+    static var version: String { value("BFVersion") ?? value("CFBundleShortVersionString") ?? "dev" }
     static var build: String { value("CFBundleVersion") ?? "0" }
     static var commit: String { value("BFCommit") ?? "unknown" }
     static var summary: String { "BetterFinder \(version) (\(build), \(commit))" }

@@ -6,6 +6,9 @@ cd "$(dirname "$0")/.."
 CONFIG="${1:-release}"
 APP="build/BetterFinder.app"
 VERSION="$(tr -d '[:space:]' < VERSION)"
+# macOS wants CFBundleShortVersionString as plain numbers: a prerelease like 1.0.0-beta.1 is stored
+# as 1.0.0 there, with the full version in BFVersion (shown in About and Diagnostics).
+SHORT_VERSION="${VERSION%%-*}"
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain -- Sources Core Package.swift 2>/dev/null)" ]; then COMMIT="$COMMIT-dirty"; fi
@@ -30,7 +33,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>BetterFinder</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
+    <key>BFVersion</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
     <key>BFCommit</key><string>$COMMIT</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Bhavesh Tolia. MIT License.</string>

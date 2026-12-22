@@ -11,7 +11,16 @@ if [ -z "$section" ]; then
     exit 1
 fi
 echo "$section"
+case "$VERSION" in *-*) CASK="betterfinder@beta" ;; *) CASK="betterfinder" ;; esac
 cat <<NOTES
+
+## Install
+
+Signed, notarized download: \`BetterFinder-$VERSION.dmg\` below (Apple silicon, macOS 14+). Or with Homebrew:
+
+\`\`\`
+brew install --cask lithium-07/tap/$CASK
+\`\`\`
 
 ## Install from source
 
