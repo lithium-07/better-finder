@@ -53,13 +53,40 @@ public struct FilterContext: Sendable {
     /// When browsing a folder, only path components below this root are checked,
     /// so navigating *into* node_modules still shows its contents.
     public var root: URL?
-    /// Returns true when the given folder is a repository root (contains .git etc.).
-    public var isRepositoryRoot: @Sendable (URL) -> Bool
+    /// Returns true when the folder at this standardized path is a repository root (contains .git etc.).
+    public var isRepositoryRoot: @Sendable (String) -> Bool
 
-    public init(home: URL, root: URL? = nil, isRepositoryRoot: @escaping @Sendable (URL) -> Bool = { _ in false }) {
+    // Precomputed standardized paths, so per-item checks are plain string comparisons.
+    let homePath: String
+    let rootPath: String?
+    let libraryPath: String
+    let mobileDocumentsPath: String
+
+    public init(home: URL, root: URL? = nil, isRepositoryRoot: @escaping @Sendable (String) -> Bool = { _ in false }) {
         self.home = home.standardizedFileURL
         self.root = root?.standardizedFileURL
         self.isRepositoryRoot = isRepositoryRoot
+        homePath = self.home.path
+        rootPath = self.root?.path
+        libraryPath = (homePath as NSString).appendingPathComponent("Library")
+        mobileDocumentsPath = (libraryPath as NSString).appendingPathComponent("Mobile Documents")
+    }
+}
+
+/// Which filter hid an item; used for diagnostics and the "hidden by filters" breakdown.
+public enum FilterReason: String, CaseIterable, Codable, Sendable {
+    case category, code, internalFile, developerFolder, library, excludedFolder, repository
+
+    public var title: String {
+        switch self {
+        case .category: "Category chips"
+        case .code: "Code files"
+        case .internalFile: "Hidden & internal"
+        case .developerFolder: "Developer folders"
+        case .library: "~/Library"
+        case .excludedFolder: "Excluded folders"
+        case .repository: "Inside code repositories"
+        }
     }
 }
 
@@ -122,54 +149,105 @@ public struct FilterSettings: Codable, Equatable, Sendable {
     }
 
     public func allows(_ item: FileItem, context: FilterContext) -> Bool {
-        let category = item.category
-        if !categories.isEmpty && !categories.contains(category) { return false }
-
-        if hideCode && category == .code && !categories.contains(.code) { return false }
-        if hideInternal && category == .system { return false }
-
-        // Components to inspect: below the browse root if browsing, otherwise below home.
-        let base = context.root ?? context.home
-        let all = item.url.pathComponents
-        let baseCount = item.url.isInside(base) ? base.pathComponents.count : 1
-        let relative = Array(all.dropFirst(baseCount))
-        let ancestors = relative.dropLast()
-
-        if hideInternal {
-            if relative.contains(where: { $0.hasPrefix(".") }) { return false }
-            if ancestors.contains(where: { NoiseRules.packageExtensions.contains(FileCategory.fileExtension(of: $0)) }) {
-                return false
-            }
-        }
-
-        if hideDeveloperFolders {
-            // In a browse context the item itself is a developer folder name → hide it too.
-            if relative.contains(where: { NoiseRules.developerFolderNames.contains($0) }) { return false }
-        }
-
-        if hideLibrary && context.root == nil {
-            let library = context.home.appendingPathComponent("Library")
-            let mobileDocuments = library.appendingPathComponent("Mobile Documents")
-            if item.url.isInside(library) && !item.url.isInside(mobileDocuments) { return false }
-        }
-
-        for path in excludedPaths where item.url.isInside(URL(fileURLWithPath: path)) {
-            return false
-        }
-
-        if hideInsideRepositories && isInsideRepository(item, context: context) { return false }
-
-        return true
+        rejection(for: item, context: context) == nil
     }
 
-    private func isInsideRepository(_ item: FileItem, context: FilterContext) -> Bool {
-        var folder = item.parentURL
-        let stop = context.home.pathComponents.count
-        while folder.pathComponents.count > stop {
-            if context.isRepositoryRoot(folder) { return true }
-            folder = folder.deletingLastPathComponent()
+    /// Why `item` is hidden, or nil when it is shown.
+    public func rejection(for item: FileItem, context: FilterContext) -> FilterReason? {
+        rejection(for: item, context: context, memo: nil)
+    }
+
+    /// `memo` caches verdicts that depend only on an item's folder, which most items share;
+    /// pass one per filtering run (it assumes these settings and context don't change).
+    public func rejection(for item: FileItem, context: FilterContext, memo: FolderVerdictMemo?) -> FilterReason? {
+        let category = item.category
+        if !categories.isEmpty && !categories.contains(category) { return .category }
+        if hideCode && category == .code && !categories.contains(.code) { return .code }
+        if hideInternal && category == .system { return .internalFile }
+
+        // Only components below the browse root (when browsing) or home are inspected.
+        let basePath = context.rootPath ?? context.homePath
+        let checksName = item.path != basePath
+        let parentPath = item.parentPath
+        let folder = memo?.verdict(for: parentPath) { folderVerdict($0, basePath: basePath, context: context) }
+            ?? folderVerdict(parentPath, basePath: basePath, context: context)
+
+        if hideInternal && ((checksName && item.name.hasPrefix(".")) || folder.hiddenOrPackage) { return .internalFile }
+        if hideDeveloperFolders && ((checksName && NoiseRules.developerFolderNames.contains(item.name)) || folder.developer) {
+            return .developerFolder
         }
-        return false
+        if hideLibrary && context.rootPath == nil
+            && item.isInside(path: context.libraryPath) && !item.isInside(path: context.mobileDocumentsPath) {
+            return .library
+        }
+        for path in excludedPaths where item.isInside(path: path) { return .excludedFolder }
+        if hideInsideRepositories && insideRepository(parentPath, context: context, memo: memo) { return .repository }
+        return nil
+    }
+
+    /// Verdicts about a folder's chain of ancestors, below `basePath`.
+    private func folderVerdict(_ folderPath: String, basePath: String, context: FilterContext) -> FolderVerdict {
+        var verdict = FolderVerdict()
+        let relative: Substring
+        if PathString.isInside(folderPath, basePath) {
+            relative = folderPath.dropFirst(basePath == "/" ? 1 : basePath.count + 1)
+        } else {
+            relative = folderPath.dropFirst()
+        }
+        for component in relative.split(separator: "/") {
+            if component.hasPrefix(".") || NoiseRules.packageExtensions.contains(FileCategory.fileExtension(of: String(component))) {
+                verdict.hiddenOrPackage = true
+            }
+            if NoiseRules.developerFolderNames.contains(String(component)) { verdict.developer = true }
+        }
+        return verdict
+    }
+
+    /// Whether `folder` is a repository root or inside one, below home. Checked last and lazily
+    /// (each new folder costs file-system probes), resolved from the parent's cached answer.
+    private func insideRepository(_ folder: String, context: FilterContext, memo: FolderVerdictMemo?) -> Bool {
+        guard PathString.depth(folder) > PathString.depth(context.homePath) else { return false }
+        if let known = memo?.repository(folder) { return known }
+        let result = context.isRepositoryRoot(folder)
+            || insideRepository((folder as NSString).deletingLastPathComponent, context: context, memo: memo)
+        memo?.setRepository(folder, result)
+        return result
+    }
+}
+
+/// What a folder's ancestors imply for the files inside it.
+public struct FolderVerdict: Sendable {
+    var hiddenOrPackage = false
+    var developer = false
+}
+
+/// Per-run cache of folder verdicts, keyed by folder path. Thread-safe.
+public final class FolderVerdictMemo: @unchecked Sendable {
+    private var cache: [String: FolderVerdict] = [:]
+    private var repositories: [String: Bool] = [:]
+    private let lock = NSLock()
+
+    func repository(_ folder: String) -> Bool? {
+        lock.lock(); defer { lock.unlock() }
+        return repositories[folder]
+    }
+
+    func setRepository(_ folder: String, _ value: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        repositories[folder] = value
+    }
+
+    public init() {}
+
+    func verdict(for folder: String, compute: (String) -> FolderVerdict) -> FolderVerdict {
+        lock.lock()
+        if let hit = cache[folder] { lock.unlock(); return hit }
+        lock.unlock()
+        let verdict = compute(folder)
+        lock.lock()
+        cache[folder] = verdict
+        lock.unlock()
+        return verdict
     }
 }
 
@@ -182,14 +260,16 @@ public final class RepositoryDetector: @unchecked Sendable {
 
     public init(ttl: TimeInterval = 30) { self.ttl = ttl }
 
-    public func isRepositoryRoot(_ folder: URL) -> Bool {
-        let key = folder.path
+    public func isRepositoryRoot(_ folder: URL) -> Bool { isRepositoryRoot(folder.path) }
+
+    public func isRepositoryRoot(_ key: String) -> Bool {
         lock.lock()
         let now = ProcessInfo.processInfo.systemUptime
         if let hit = cache[key], now - hit.1 < ttl { lock.unlock(); return hit.0 }
         lock.unlock()
-        let result = NoiseRules.repositoryMarkers.contains {
-            fileManager.fileExists(atPath: folder.appendingPathComponent($0).path)
+        // access(2) directly: far cheaper than FileManager for thousands of probes.
+        let result = NoiseRules.repositoryMarkers.contains { marker in
+            (key + "/" + marker).withCString { access($0, F_OK) == 0 }
         }
         lock.lock()
         if cache.count >= 50000 { cache.removeAll() }

@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 struct FileTableView: View {
     @Environment(AppModel.self) private var model
+    /// Column widths, order and visibility (right-click a column header), kept per window.
+    @SceneStorage("BetterFinder.columns") private var columns = TableColumnCustomization<FileRow>()
 
     var body: some View {
         table
@@ -43,7 +45,7 @@ struct FileTableView: View {
         }
         .overlay {
             if model.rows.isEmpty {
-                if model.isLoading {
+                if model.updating {
                     VStack(spacing: 10) {
                         ProgressView().controlSize(.regular)
                         Text(model.loadingMessage).font(.headline)
@@ -68,26 +70,34 @@ struct FileTableView: View {
 
     private var table: some View {
         @Bindable var model = model
-        return Table(of: FileRow.self, selection: $model.selectedIDs, sortOrder: $model.sortOrder) {
+        return Table(of: FileRow.self, selection: $model.selectedIDs, sortOrder: $model.sortOrder,
+                     columnCustomization: $columns) {
             TableColumn("Name", value: \FileRow.name) { (row: FileRow) in NameCell(row: row) }
                 .width(min: 200, ideal: 340)
+            .customizationID("name")
+            .disabledCustomizationBehavior(.visibility)
             TableColumn(Text(model.dateColumnTitle), value: \FileRow.date) { (row: FileRow) in
                 SecondaryCell(text: row.dateText)
             }
             .width(min: 110, ideal: 160)
+            .customizationID("date")
             TableColumn("Activity", value: \FileRow.activity) { (row: FileRow) in
                 SecondaryCell(text: row.activity)
             }.width(min: 72, ideal: 96)
+            .customizationID("activity")
             TableColumn("Kind", value: \FileRow.kind) { (row: FileRow) in SecondaryCell(text: row.kind) }
                 .width(min: 60, ideal: 90)
+            .customizationID("kind")
             TableColumn("Where", value: \FileRow.location) { (row: FileRow) in
                 SecondaryCell(text: row.location, truncation: .head)
             }
             .width(min: 100, ideal: 240)
+            .customizationID("location")
             TableColumn("Size", value: \FileRow.size) { (row: FileRow) in
                 SecondaryCell(text: row.sizeText)
             }
             .width(min: 55, ideal: 75)
+            .customizationID("size")
         } rows: {
             ForEach(model.rows) { (row: FileRow) in
                 if row.groupCount == nil {
@@ -101,7 +111,36 @@ struct FileTableView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if let error = model.searchError {
+        if model.folderAccessDenied, model.replacedSinceLaunch {
+            ContentUnavailableView {
+                Label("Relaunch BetterFinder", systemImage: "arrow.clockwise.circle")
+            } description: {
+                Text("BetterFinder was updated while open, so macOS is blocking its access to this folder until it relaunches.")
+            } actions: {
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.folderAccessDenied, FolderAccess.startedFromShell {
+            ContentUnavailableView {
+                Label("Started from Terminal", systemImage: "terminal")
+            } description: {
+                Text("macOS applies Terminal’s folder permissions to BetterFinder when Terminal starts it. Relaunch it the usual way to use its own.")
+            } actions: {
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.folderAccessDenied, let error = model.folderError {
+            ContentUnavailableView {
+                Label("No access", systemImage: "lock.fill")
+            } description: {
+                Text(error + " Allow it in System Settings › Privacy & Security › Files and Folders.")
+            } actions: {
+                Button("Open System Settings") { FolderAccess.openPrivacySettings() }
+                Button("Try Again") { model.refreshAccess(thenReload: true) }
+            }
+        } else if let error = model.folderError {
+            ContentUnavailableView {
+                Label("Couldn’t read folder", systemImage: "exclamationmark.triangle")
+            } description: { Text(error) } actions: { Button("Try Again") { model.reload() } }
+        } else if let error = model.searchError {
             ContentUnavailableView {
                 Label("Search unavailable", systemImage: "exclamationmark.triangle")
             } description: { Text(error) } actions: { Button("Retry") { model.reload() } }
@@ -116,93 +155,11 @@ struct FileTableView: View {
         } else if model.isSearching {
             ContentUnavailableView.search(text: model.searchText)
         } else {
-            ContentUnavailableView("No files", systemImage: "tray")
-        }
-    }
-}
-
-private struct NameCell: View {
-    let row: FileRow
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(nsImage: IconCache.shared.icon(for: row.item))
-                .resizable()
-                .frame(width: 16, height: 16)
-            Text(row.name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if let count = row.groupCount {
-                Text("\(count.formatted()) files")
-                    .font(.caption)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Color.secondary.opacity(0.15)))
-                    .foregroundStyle(.secondary)
-                    .help("A burst of activity in this folder, collapsed into one row")
-            }
-        }
-        .help(row.item.path)
-    }
-}
-
-private struct SecondaryCell: View {
-    let text: String
-    var truncation: Text.TruncationMode = .tail
-
-    var body: some View {
-        Text(text)
-            .lineLimit(1)
-            .truncationMode(truncation)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-    }
-}
-
-struct FileContextMenu: View {
-    @Environment(AppModel.self) private var model
-    let urls: [URL]
-
-    var body: some View {
-        if urls.contains(where: { model.isGroup($0) }) {
-            if urls.count == 1 { Button("Open Group Folder") { model.open(urls) } }
-            Button("Reveal in Finder") { model.revealInFinder(urls) }
-        } else if !urls.isEmpty {
-            if urls.count == 1, let url = urls.first {
-                if model.pinned.contains(url) {
-                    Button("Unpin") { model.pinned.removeAll { $0 == url } }
-                } else {
-                    Button("Pin to Sidebar") { model.pinned.append(url) }
-                }
-            }
-            Button("Open") { model.open(urls) }
-            Button("Quick Look") {
-                model.selectedIDs = Set(urls)
-                model.previewURL = urls.first
-            }
-            if urls.count == 1, let url = urls.first {
-                Button("Show in Enclosing Folder") { model.showInEnclosingFolder(url) }
-            }
-            Button("Reveal in Finder") { model.revealInFinder(urls) }
-            Divider()
-            if urls.count == 1, let url = urls.first {
-                Button("Rename…") { model.beginRename(url) }
-            }
-            Button("Duplicate") { model.duplicate(urls) }
-            Button("Move To…") { model.chooseFolderAndTransfer(urls, copy: false) }
-            Button("Copy To…") { model.chooseFolderAndTransfer(urls, copy: true) }
-            Button("Move to Trash") { model.trash(urls) }
-            Divider()
-            Button("Copy") { model.copyFilesToPasteboard(urls) }
-            Button("Copy Path") { model.copyPaths(urls) }
-            Divider()
-            if urls.count == 1, let url = urls.first {
-                if model.item(for: url)?.isBrowsableFolder == true {
-                    Button("Add to Favorites") { model.addFavorite(url) }
-                    Button("Hide This Folder from Results") { model.exclude(url) }
-                } else {
-                    let parent = url.deletingLastPathComponent()
-                    Button("Hide Everything in “\(parent.lastPathComponent)”") { model.exclude(parent) }
+            ContentUnavailableView {
+                Label(model.currentRecents != nil ? "No recent files" : "Empty folder", systemImage: "tray")
+            } description: {
+                if model.currentRecents != nil {
+                    Text("Nothing matched \(model.filters.timeRange.title.lowercased()). Try a longer time range.")
                 }
             }
         }

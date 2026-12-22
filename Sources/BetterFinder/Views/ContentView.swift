@@ -14,6 +14,7 @@ struct ContentView: View {
                 WorkspaceBar()
                 FilterBar()
                 Divider()
+                ViewNotices()
                 FileTableView()
                 Divider()
                 StatusBar()
@@ -28,6 +29,15 @@ struct ContentView: View {
             }
         }
         .inspector(isPresented: $model.inspectorVisible) { FileInspector().inspectorColumnWidth(min: 250, ideal: 310, max: 450) }
+        .confirmationDialog(model.confirmation?.title ?? "", isPresented: Binding(
+            get: { model.confirmation != nil },
+            set: { if !$0 { model.confirmation = nil } }
+        ), presenting: model.confirmation) { pending in
+            Button(pending.actionTitle, role: .destructive) { pending.action() }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text(pending.message)
+        }
         .quickLookPreview($model.previewURL, in: model.selectedURLs)
         .alert("Rename", isPresented: Binding(
             get: { model.renameTarget != nil },
@@ -49,68 +59,59 @@ struct ContentView: View {
     }
 }
 
-struct NavigationToolbar: ToolbarContent {
-    @Environment(AppModel.self) private var model
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
-                .disabled(model.backStack.isEmpty)
-                .help("Back (⌘[)")
-            Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
-                .disabled(model.forwardStack.isEmpty)
-                .help("Forward (⌘])")
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button { model.goToEnclosingFolder() } label: { Label("Enclosing Folder", systemImage: "arrow.turn.left.up") }
-                .disabled(model.currentFolder == nil)
-                .help("Enclosing Folder (⌘↑)")
-            if model.isSearching {
-                Button { model.saveSearch() } label: { Label("Save Search", systemImage: "bookmark") }
-            }
-            Button { model.newTab() } label: { Label("New Tab", systemImage: "plus") }
-            Button { model.inspectorVisible.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
-            Button { model.newFolder() } label: { Label("New Folder", systemImage: "folder.badge.plus") }
-                .disabled(model.currentFolder == nil)
-                .help("New Folder (⇧⌘N)")
-        }
-    }
-}
-
-struct StatusBar: View {
+/// Slim banners above the table: background updates and locations hidden for lack of access.
+struct ViewNotices: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 10) {
-            if model.isLoading {
-                Text("Loading…").foregroundStyle(.secondary)
-            }
-            if model.transferring { ProgressView().controlSize(.small) }
-            if !model.isLoading, let date = model.lastRefresh {
-                Text("Updated " + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
-            }
-            if let error = model.hotkeyError { Text(error) }
-            if !model.isLoading { Text(summary).foregroundStyle(.secondary) }
-            Spacer()
-            if model.showEverything {
-                Button("Showing everything · Restore filters") { model.showEverything = false }
-                    .buttonStyle(.link)
-            } else if model.hiddenCount > 0 {
-                Button("\(model.hiddenCount.formatted()) hidden by filters · Show") { model.showEverything = true }
-                    .buttonStyle(.link)
-                    .help("Temporarily show files hidden by your noise filters")
+        if model.updating && !model.rows.isEmpty {
+            notice {
+                ProgressView().controlSize(.small)
+                Text(model.showingCachedRows ? "Showing results from your last visit · updating…" : model.loadingMessage)
+                    .foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        if let note = model.directSearchNote, model.isSearching {
+            notice {
+                Image(systemName: "externaldrive").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(note).foregroundStyle(.secondary)
+            }
+        }
+        if model.currentFolder == nil, !model.deniedLocations.isEmpty, model.replacedSinceLaunch {
+            notice {
+                Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("BetterFinder was updated while open, so macOS is blocking its access to \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()). Relaunch to restore it.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.currentFolder == nil, !model.deniedLocations.isEmpty, FolderAccess.startedFromShell {
+            notice {
+                Image(systemName: "terminal").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("BetterFinder was started from Terminal, so macOS applies Terminal’s folder permissions and hides \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()). Open BetterFinder from Finder or with `make run-app` instead.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.currentFolder == nil, !model.deniedLocations.isEmpty {
+            notice {
+                Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("Files in \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()) are hidden: BetterFinder isn’t allowed to read them.")
+                    .foregroundStyle(.secondary)
+                    .help("Allow BetterFinder under Privacy & Security › Files and Folders. If it already shows as allowed, turn it off and on again.")
+                Spacer()
+                Button("Open System Settings") { FolderAccess.openPrivacySettings() }
+                Button("Check Again") { model.refreshAccess(thenReload: true) }
+            }
+        }
     }
 
-    private var summary: String {
-        let count = model.rows.count
-        var text = "\(count.formatted()) item\(count == 1 ? "" : "s")"
-        if model.truncated { text += " (first \(AppModel.rowLimit.formatted()) shown)" }
-        if !model.selectedIDs.isEmpty { text = "\(model.selectedIDs.count) of " + text + " selected" }
-        return text
+    private func notice<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) { content(); Spacer(minLength: 0) }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            Divider()
+        }
     }
 }

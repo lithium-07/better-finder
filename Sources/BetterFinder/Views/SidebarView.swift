@@ -22,8 +22,13 @@ struct SidebarView: View {
 
             if !model.pinned.isEmpty {
                 Section("Pinned") {
+                    let labels = model.pinLabels
                     ForEach(model.pinned, id: \.self) { url in
-                        Button(url.lastPathComponent) { model.open([url]) }.buttonStyle(.plain).help(url.path)
+                        let missing = !FileManager.default.fileExists(atPath: url.path)
+                        Button(labels[url] ?? url.lastPathComponent) { model.openPin(url) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(missing ? .secondary : .primary)
+                            .help(missing ? "Missing: \(url.path)" : url.path)
                             .contextMenu {
                                 Button("Unpin") { model.pinned.removeAll { $0 == url } }
                                 Button("Reveal in Finder") { model.revealInFinder([url]) }
@@ -33,8 +38,12 @@ struct SidebarView: View {
             }
             if !model.saved.isEmpty {
                 Section("Saved Searches") {
+                    let labels = model.savedLabels
                     ForEach(model.saved) { search in
-                        Button(search.text) { model.restore(search) }.buttonStyle(.plain)
+                        let missing = search.folderMissing
+                        Button(labels[search.id] ?? search.text) { model.restore(search) }.buttonStyle(.plain)
+                            .foregroundStyle(missing ? .secondary : .primary)
+                            .help(missing ? "Folder missing: \(search.detail)" : search.detail)
                             .contextMenu { Button("Remove") { model.saved.removeAll { $0.id == search.id } } }
                     }
                 }
@@ -42,6 +51,17 @@ struct SidebarView: View {
             Section("Locations") {
                 ForEach(model.locations, id: \.self) { url in
                     folderRow(url, symbol: symbol(for: url))
+                }
+            }
+
+            if !model.volumes.isEmpty {
+                Section("Volumes") {
+                    ForEach(model.volumes, id: \.self) { url in
+                        Label(model.volumeName(url), systemImage: "externaldrive")
+                            .tag(SidebarItem.folder(url))
+                            .help(url.path)
+                            .dropDestination(for: URL.self) { urls, _ in model.drop(urls, into: url) }
+                    }
                 }
             }
 

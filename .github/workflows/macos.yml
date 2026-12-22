@@ -13,5 +13,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the build number is the commit count
       - run: make test
       - run: make app
+      - name: Build identity is embedded
+        run: /usr/libexec/PlistBuddy -c 'Print BFCommit' build/BetterFinder.app/Contents/Info.plist

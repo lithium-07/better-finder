@@ -62,8 +62,7 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
             if let downloaded = item.downloaded { return downloaded }
             if item.whereFrom != nil { return item.added ?? item.created }
             // Only things saved straight into ~/Downloads count; the insides of unzipped folders don't.
-            let downloads = home.appendingPathComponent("Downloads")
-            if item.parentURL.standardizedFileURL.path == downloads.standardizedFileURL.path {
+            if item.isDirectChild(of: DownloadsFolder.path(home: home)) {
                 return item.added ?? item.created
             }
             return nil
@@ -76,12 +75,30 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
         let candidates: [(String, Date?)] = [
             ("Opened", item.lastOpened),
             ("Downloaded", Self.downloaded.relevantDate(for: item, home: home)),
-            ("Added", item.added), ("Created", item.created), ("Edited", item.modified)
+            // "Date added" alone is not activity: copying an old file into a folder resets it.
+            // It still counts through Downloaded when the addition marks a download.
+            ("Created", item.created), ("Edited", item.modified)
         ]
         var best: (label: String, date: Date)?
         for (label, value) in candidates {
             if let value, best.map({ value > $0.date }) ?? true { best = (label, value) }
         }
         return best
+    }
+}
+
+/// ~/Downloads as a path, computed once per home: `relevantDate` runs for every item on every
+/// refilter, and building the path each time was a fifth of the filtering time.
+private enum DownloadsFolder {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cached: (home: URL, path: String)?
+
+    static func path(home: URL) -> String {
+        lock.lock(); defer { lock.unlock() }
+        if let cached, cached.home == home { return cached.path }
+        var path = home.standardizedFileURL.appendingPathComponent("Downloads").path
+        path.makeContiguousUTF8()
+        cached = (home, path)
+        return path
     }
 }

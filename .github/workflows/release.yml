@@ -1,0 +1,103 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches VERSION
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(tr -d '[:space:]' < VERSION)"
+          [ "$tag" = "$version" ] || { echo "Tag v$tag does not match VERSION $version"; exit 1; }
+      - run: make test
+      - run: make app
+      - name: Build identity is embedded
+        run: |
+          plist=build/BetterFinder.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print BFVersion' "$plist")" = "$(tr -d '[:space:]' < VERSION)"
+          version="$(tr -d '[:space:]' < VERSION)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "${version%%-*}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print BFCommit' "$plist")" = "$(git rev-parse --short HEAD)"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist"
+      - name: Release notes
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+      # Prerelease versions (1.0.0-beta.1) and 0.x are marked as prereleases. The signed DMG is added
+      # by the signed-dmg job below.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --title "BetterFinder $GITHUB_REF_NAME" --notes-file notes.md)
+          case "$GITHUB_REF_NAME" in v0.*|*-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+
+  # Signed, notarized DMG (ROADMAP v0.7). Runs only for tags and only when the maintainer has added
+  # the signing secrets to the protected "release" environment; pull requests never see them.
+  signed-dmg:
+    needs: release
+    runs-on: macos-15
+    environment: release
+    env:
+      HAS_SIGNING: ${{ secrets.BF_DEVELOPER_ID_P12 != '' && secrets.BF_NOTARY_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skip without signing secrets
+        if: env.HAS_SIGNING != 'true'
+        run: echo "No signing secrets configured; the release stays source-only."
+      - name: Import Developer ID certificate into a temporary keychain
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.BF_DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.BF_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          # Keychain exports carry only the leaf certificate; add Apple's Developer ID G2 intermediate
+          # (pinned by fingerprint) so codesign can build the chain.
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          fingerprint="$(openssl x509 -inform DER -in "$RUNNER_TEMP/DeveloperIDG2CA.cer" -noout -fingerprint -sha256 | cut -d= -f2)"
+          test "$fingerprint" = "F1:6C:D3:C5:4C:7F:83:CE:A4:BF:1A:3E:6A:08:19:C8:AA:A8:E4:A1:52:8F:D1:44:71:5F:35:06:43:D2:DF:3A"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+      - name: Check the signing identity is valid
+        if: env.HAS_SIGNING == 'true'
+        env:
+          BF_SIGN_IDENTITY: ${{ secrets.BF_SIGN_IDENTITY }}
+        run: |
+          if ! security find-identity -v -p codesigning | grep -qF "\"$BF_SIGN_IDENTITY\""; then
+            echo "::error::No valid identity named by BF_SIGN_IDENTITY; check the certificate, its password and the intermediate."
+            exit 1
+          fi
+      - name: Build, sign, notarize and staple
+        if: env.HAS_SIGNING == 'true'
+        env:
+          BF_SIGN_IDENTITY: ${{ secrets.BF_SIGN_IDENTITY }}
+          KEY_P8: ${{ secrets.BF_NOTARY_KEY_P8 }}
+          BF_NOTARY_KEY_ID: ${{ secrets.BF_NOTARY_KEY_ID }}
+          BF_NOTARY_ISSUER: ${{ secrets.BF_NOTARY_ISSUER }}
+        run: |
+          export BF_NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          echo "$KEY_P8" > "$BF_NOTARY_KEY_PATH"
+          make dmg
+          rm "$BF_NOTARY_KEY_PATH"
+      - name: Upload DMG and checksum to the release
+        if: env.HAS_SIGNING == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/BetterFinder-*.dmg build/BetterFinder-*.dmg.sha256

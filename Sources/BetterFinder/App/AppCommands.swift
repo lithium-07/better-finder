@@ -1,58 +1,45 @@
 import AppKit
 import SwiftUI
 
-@main
-struct BetterFinderApp: App {
-    // The model lives on the delegate rather than in `@State`: SwiftUI's macro plugin ships
-    // only with full Xcode, and this project builds with the Command Line Tools alone.
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    private var model: AppModel { delegate.model }
-
-    init() {
-        Diagnostics.runIfRequested()
-    }
-
-    var body: some Scene {
-        Window("BetterFinder", id: "main") {
-            ContentView()
-                .environment(model)
-                .frame(minWidth: 860, minHeight: 480)
-        }
-        .commands { AppCommands(model: model) }
-
-        Settings {
-            SettingsView()
-                .environment(model)
-        }
-    }
-}
-
-@MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel()
-    private let shortcut = GlobalShortcut()
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // Needed when launched as a bare executable (`swift run`) rather than from the .app bundle.
-        if !shortcut.register() { model.hotkeyError = "Shortcut unavailable (⌃⌥⌘F)" }
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-}
-
 struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+
+    /// The browser window (not Settings or Diagnostics) is frontmost.
+    @MainActor static var mainWindowIsKey: Bool {
+        NSApp.keyWindow?.frameAutosaveName == BetterFinderApp.mainWindowAutosaveName
+    }
 
     var body: some Commands {
+        // Like Finder and Safari: ⌘W closes the current tab (or the window when it has one tab), and
+        // ⌘⇧W closes the window. ⌘⌥W stays free for the system's Close All.
+        // The standard About panel shows CFBundleShortVersionString, which drops "-beta.1".
+        CommandGroup(replacing: .appInfo) {
+            Button("About BetterFinder") {
+                NSApp.orderFrontStandardAboutPanel(options: [
+                    .applicationVersion: BuildInfo.version,
+                    .version: "\(BuildInfo.build), \(BuildInfo.commit)",
+                ])
+            }
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button(model.tabs.count > 1 && Self.mainWindowIsKey ? "Close Tab" : "Close") {
+                if model.tabs.count > 1 && Self.mainWindowIsKey {
+                    model.closeTab()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w")
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+        }
         CommandGroup(after: .newItem) {
             Button("New Tab") { model.newTab() }.keyboardShortcut("t")
-            Button("Close Current Tab") { model.closeTab() }.keyboardShortcut("w", modifiers: [.command, .option])
-                .disabled(model.tabs.count < 2)
             Button("Save Search") { model.saveSearch() }.keyboardShortcut("s").disabled(!model.isSearching)
             Button("Toggle Inspector") { model.inspectorVisible.toggle() }.keyboardShortcut("i")
-            Button("Refresh") { model.reload() }.keyboardShortcut("r", modifiers: [.command, .shift])
+            Button("Refresh") { model.reload(preservingRows: true) }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("New Folder") { model.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.currentFolder == nil)
@@ -101,6 +88,17 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Downloads") { model.selection = .folder(model.home.appendingPathComponent("Downloads")) }
                 .keyboardShortcut("l", modifiers: [.command, .option])
+        }
+    
+        CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts") {
+                NSWorkspace.shared.open(URL(string: "https://github.com/lithium-07/better-finder/blob/main/docs/shortcuts.md")!)
+            }
+            Button("Add a Sample Download") { model.addSampleDownload() }
+            Button("Recents Diagnostics") { openWindow(id: "diagnostics") }
+            Button("Folder Access…") {
+                openSettings()
+            }
         }
     }
 }

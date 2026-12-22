@@ -1,43 +1,84 @@
 # BetterFinder
 
-A native macOS app for finding your files: live recents, strong noise filters, and everyday file management. It runs alongside Finder (the Desktop and Open/Save dialogs stay Finder's).
+A native macOS app for finding your files. It has live Recents, filters that hide code and system clutter, and safe everyday file management. It runs alongside Finder: the Desktop and the Open/Save dialogs in other apps stay Finder's.
 
-[Roadmap to v1.0](ROADMAP.md) · Next milestone: v0.3 — Recents reliability and folder access.
+**Status: beta (0.x).** See the [roadmap to 1.0](ROADMAP.md), the [changelog](CHANGELOG.md) and the [known limitations](#known-limitations).
 
-## Native app
+## Quick start
 
-Requires macOS 14+ and the Swift toolchain (Command Line Tools are enough; Xcode is not needed).
+You need macOS 14 or later and the Swift toolchain. The Command Line Tools are enough; Xcode is not needed. To install the tools, run `xcode-select --install`.
 
 ```
-make run-app       # build build/BetterFinder.app and open it
-make install-app   # copy it to ~/Applications
-make test          # run the core unit tests
+git clone https://github.com/lithium-07/better-finder
+cd better-finder
+make install        # builds BetterFinder.app and copies it to ~/Applications
+open ~/Applications/BetterFinder.app
 ```
 
-- **Recents**: All Activity, Opened, Downloaded, Edited and Created, live from Spotlight. Downloaded counts items saved straight into ~/Downloads or with a web origin, not the insides of unzipped folders. Busy folders (exports, caches, app data: 20+ recent files) collapse into one row.
-- **Filters**: category chips (Documents, PDFs, Images…), time range, and noise toggles: code files, hidden/internal files, developer folders (node_modules, build, .git…), everything inside code repositories, ~/Library (iCloud Drive kept). Right-click to hide a folder from results. The status bar shows how many items are hidden and lets you peek at them.
-- **Search**: names (optionally contents) with operators: `invoice kind:pdf in:downloads -draft`. Scope to the current view or the entire home folder.
-- **File management**: Quick Look (Space), rename (Return), duplicate (⌘D), move/copy to…, drag and drop (⌥ to copy), copy/paste files, Move to Trash (⌘⌫), new folder (⇧⌘N), Show in Enclosing Folder (⌘R), favorites.
-- `BetterFinder.app/Contents/MacOS/BetterFinder --dump activity` prints what a recents view would show, for debugging filters.
+On first launch, macOS asks whether BetterFinder may read Downloads, Documents and Desktop. Allow all three to see files from them.
 
-Layout: `Core/` is a separate Swift package (classification, filters, search parsing, recents rules, burst grouping) with the tests; `Sources/BetterFinder` is the SwiftUI app. Spotlight is queried through CoreServices' MDQuery, which reads ~50k results in about 2 s; NSMetadataQuery took over 100 s for the same results.
+**Try it:** choose **Help › Add a Sample Download**. A never-opened PDF is saved to Downloads and appears at once in **Recents › Downloaded** and **All Activity**. Move it to the Trash with ⌘⌫, then undo with ⌘Z.
 
-## Workspace controls
+To remove BetterFinder, run `make uninstall`, or `make uninstall-all` to also remove its settings and cache. Your files are never touched.
 
-Open a tab with ⌘T, close the current tab with ⌥⌘W, and inspect the selected file with ⌘I. Click a breadcrumb to navigate up. Right-click a file to pin it. Saved searches (⌘S) retain scope and filters while respecting current folder exclusions. Pins use paths, so pin a file again after moving it.
+## What it does
 
-While BetterFinder is running, ⌃⌥⌘F brings the window forward. A message appears if the shortcut is unavailable. ⇧⌘R refreshes the current view. Closing the last window quits the app.
+- **Recents**: All Activity, Opened, Downloaded, Edited and Created, live from Spotlight.
+  - A download appears even if you never opened it.
+  - Folders that suddenly fill with machine-made files (exports, caches, app data) collapse into one row.
+- **Filters**: category chips (Documents, PDFs, Images…) and a time range. Noise filters hide code files, hidden and internal files, developer folders (`node_modules`, `build`, `.git`…), everything inside code repositories, and `~/Library` (iCloud Drive stays). Right-click any folder to hide it from results. The status bar shows how many items are hidden and lets you peek.
+- **Search**: by name, or optionally by contents, with operators: `invoice kind:pdf in:downloads -draft ext:png`. Search the current view or your whole home folder. Save searches to the sidebar with ⌘S.
+- **File management**: Quick Look, rename, duplicate, move or copy to, drag and drop, copy and paste, Move to Trash, and new folder.
+  - Progress and Cancel for longer operations.
+  - Undo with ⌘Z.
+  - Nothing is ever overwritten or left half-copied.
+- **Workspace**: tabs, pins, favorites, breadcrumbs, an inspector, and a global shortcut (⌃⌥⌘F) to bring the window forward.
 
-All Activity labels the newest recorded event. Downloaded can be inferred from Downloads or web-origin metadata. Edited reflects modification time. Grouped rows open the containing folder. To act on individual files, open the folder or turn off grouping. Bulk operations run in the background and can partially complete if an item fails.
+All shortcuts are listed in [docs/shortcuts.md](docs/shortcuts.md).
 
-Spotlight may omit unindexed or inaccessible locations without reporting an error. Any Time searches the full indexed scope and can take longer. The table shows the first 5,000 rows under the active sort order.
+## Privacy
+
+BetterFinder reads file names, dates and Spotlight metadata on your Mac. It makes no network requests, has no analytics, and never uploads anything. Details are in [PRIVACY.md](PRIVACY.md).
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| "Files in Downloads… are hidden" banner | If you rebuilt or reinstalled BetterFinder while it was open, quit and reopen it first: macOS blocks a running copy whose files changed (the app offers **Relaunch** when it detects this; `make run-app` relaunches for you). Otherwise, allow BetterFinder under **System Settings › Privacy & Security › Files and Folders**. If it already shows as allowed, turn it off and on, then click **Check Again** in Settings › Folder Access. Builds from before 0.3.0 need a one-time `tccutil reset SystemPolicyDownloadsFolder com.betterfinder.app` (repeat for `SystemPolicyDocumentsFolder` and `SystemPolicyDesktopFolder`). |
+| A file you expect is missing from Recents | Check the status bar's "hidden by filters" count and click **Show** to peek. Then open **Help › Recents Diagnostics**, which shows at which stage files were dropped. |
+| Nothing appears at all | Spotlight may be off or still indexing: run `mdutil -s /`. Folders excluded under **Spotlight › Search Privacy** are invisible to BetterFinder. |
+| The ⌃⌥⌘F shortcut doesn't work | Another app is probably using it. Choose another one in Settings › General. |
+| You used the old Python prototype | Run `make legacy-uninstall` to remove its background service and generated views. |
+
+When reporting a bug, paste the report from **Help › Recents Diagnostics**. It contains counts and timings only, with no file names or paths.
+
+## Known limitations
+
+- Apple silicon only: macOS 14 and later. Intel Macs are not supported. macOS versions other than those in [docs/compatibility.md](docs/compatibility.md) are untested.
+- **Opened** only knows about files macOS recorded as opened, usually from Finder or the Dock. Files opened from inside an app's own Open dialog may not appear. This is the same limit Finder's Recents has.
+- Results come from Spotlight, so unindexed and Spotlight-excluded locations aren't shown, except for direct reads of `~/Downloads`.
+- Beta builds are built from source and signed ad hoc. Signed, notarized downloads come in 0.7.
+- Pins follow paths: pin a file again after moving it.
+
+## Development
+
+```
+make test         # unit tests (BetterFinderCore)
+make fixtures     # Recents checks against real Spotlight, with disposable files (local only)
+make operations   # file-operation checks on temporary disk images (local only)
+make run-app      # build and open ./build/BetterFinder.app
+```
+
+- `Core/` is a separate Swift package with everything testable: classification, filters, search parsing, the results pipeline, burst grouping, the cache format and the file-operation engine.
+- `Sources/BetterFinder` is the SwiftUI app, split into `App/`, `Model/`, `Services/`, `System/` and `Views/`.
+- `BetterFinder --dump VIEW [--bench N | --watch S]` runs the app's query pipeline from the command line; see [docs/benchmarks.md](docs/benchmarks.md).
+
+Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+BetterFinder is released under the [MIT License](LICENSE).
 
 ## Python prototype
 
-The original Finder-only experiment, kept for reference.
-
-Experimental macOS activity views, without a GUI app. Requires Python 3.8+ and Spotlight.
-
-Run `make refresh` then `make open` to preview without installing a background service. Sort by Name descending in Finder, and drag desired folders into Favorites. Run `make install` to refresh every five minutes via a per-user LaunchAgent. `make status`, `make logs`, and `make uninstall` manage it.
-
-The five views contain timestamp-prefixed symbolic links, not copies. Open links to access originals; do not use these views to organize or delete original files. Download classification is inferred for files in Downloads when explicit metadata is absent. Opened activity depends on Spotlight. Scope is Downloads, Desktop, Documents, Pictures and iCloud Drive; 30 days, 150 entries per view. No sudo, network calls, or Finder preference changes. macOS privacy permissions may limit access. Prototype not yet tested on macOS. Do not commit diagnostics.log or personal file metadata.
+`betterfinder.py` is the original Finder-only experiment. It built symlink "views" with a LaunchAgent. It's kept for reference behind `make legacy-*`, and the native app never starts it.

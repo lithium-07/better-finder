@@ -2,7 +2,11 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**Next milestone — v0.3.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
+**Release policy (decided December 2026).** No public releases before 1.0. The milestones below are internal checkpoints, not tags. The one exception is a signed **1.0 beta** (`v1.0.0-beta.N`, a GitHub prerelease) installed by testers with `brew install --cask lithium-07/tap/betterfinder@beta`; it runs the v0.9 trial and is the first real run of the signed release job. `v1.0.0` is the first stable release.
+
+**Status.** v0.3–v0.8 are done in code. What remains is manual: the checks in docs/manual-test-plan.md (clean account, keyboard-only, VoiceOver, contrast, macOS 14, screenshots), the beta trial with three testers, and the v1.0 release.
+
+**Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
 ## Release sequence
 
@@ -23,72 +27,76 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.3 — Trustworthy Recents
 
-- [ ] Build a reproducible test with disposable documents in a dedicated test account. Include a recent unopened PDF, an older PDF, a nested file, an edited document and a file moved between folders.
-- [ ] Compare direct folder enumeration, the home-scoped Spotlight query, Entire Home search and Recents for the same fixtures. Separate query omissions from missing date metadata, path mismatches, filter rejection and delayed publication.
-- [ ] Add an in-app diagnostic report with counts by stage, snapshot sequence, cancellation count, elapsed time and build identifier. Use the active app's permissions and filters. Omit filenames, paths, search strings, source URLs and contents.
-- [ ] Add first-run folder authorization and Settings controls for Downloads, Documents, Desktop and optional locations. Explain missing access, support retry after granting access and respect revocation. Persist user-selected access where needed.
-- [ ] Show initial loading, background updates, errors and genuinely empty results separately. Verify [PR #4](https://github.com/lithium-07/better-finder/pull/4) against the one-row-then-update case. A live query alone cannot establish that macOS is rebuilding its index.
-- [ ] Fix the failing stage. Where Spotlight coverage is demonstrably incomplete, supplement authorized locations with bounded filesystem metadata reads. Deduplicate results and preserve explicit exclusions. Never infer an open from a modification.
+- [x] Build a reproducible test with disposable documents in a dedicated test account. Include a recent unopened PDF, an older PDF, a nested file, an edited document and a file moved between folders. *Done: `make fixtures` (scripts/recents-fixtures.sh) uses disposable fixtures in a new home-folder directory rather than a separate account; a dedicated test account remains a manual step.*
+- [x] Compare direct folder enumeration, the home-scoped Spotlight query, Entire Home search and Recents for the same fixtures. Separate query omissions from missing date metadata, path mismatches, filter rejection and delayed publication. *Done: the fixtures showed the query and pipeline find the unopened PDF; the bugs were an empty match-all query (Any Time and `in:`-only searches returned nothing), out-of-order snapshots, and "date added" counting as activity for old copied files.*
+- [x] Add an in-app diagnostic report with counts by stage, snapshot sequence, cancellation count, elapsed time and build identifier. Use the active app's permissions and filters. Omit filenames, paths, search strings, source URLs and contents. *Done: Help › Recents Diagnostics, with Copy Report.*
+- [x] Add first-run folder authorization and Settings controls for Downloads, Documents, Desktop and optional locations. Explain missing access, support retry after granting access and respect revocation. Persist user-selected access where needed. *Done: first-run sheet and Settings › Folder Access; access is re-checked on activation. Favorites added through the open panel carry user consent. Persisted security-scoped bookmarks are deferred until sandboxing, which is out of scope for 1.0.*
+- [x] Show initial loading, background updates, errors and genuinely empty results separately. Verify [PR #4](https://github.com/lithium-07/better-finder/pull/4) against the one-row-then-update case. A live query alone cannot establish that macOS is rebuilding its index. *Done: PR #4's banner and Live state are ported; empty, error, no-access and loading states are separate.*
+- [x] Fix the failing stage. Where Spotlight coverage is demonstrably incomplete, supplement authorized locations with bounded filesystem metadata reads. Deduplicate results and preserve explicit exclusions. Never infer an open from a modification. *Done: fixed the failing stages above; ~/Downloads is read directly (top level, 2,000 entries) and merged with Spotlight.*
 
 **Exit check.** With default filters, the recent PDF appears once in both expected views before opening, including after relaunch. The older control stays outside the date window. An inaccessible folder gets an actionable status. Repeated updates cannot silently replace the fixture set with stale results. Add regression tests for the verified cause.
 
 ## v0.4 — Performance and incremental updates
 
-- [ ] Measure cold and warm startup, query collection, filtering, sorting and publication separately before optimizing.
-- [ ] Coalesce bursty updates and publish the newest valid snapshot without starving the UI. Preserve visible rows during same-scope refreshes. Clear stale selections and prevent operations on unavailable files.
-- [ ] Cache recent metadata locally using SQLite if benchmarks justify persistence. Define retention, clearing, migration and recovery from corruption. Remove revoked locations from visible and cached data.
-- [ ] Watch authorized folders for changes and reconcile with Spotlight after sleep, dropped events, renames and volume changes. Keep Spotlight as the source for indexed content search.
-- [ ] Optimize bare `in:` searches without changing parent-path substring semantics. Test folder-only queries, content-only matches, combined operators and sorting beyond 5,000 results.
+- [x] Measure cold and warm startup, query collection, filtering, sorting and publication separately before optimizing. *Done: `--dump VIEW --bench N` (median/p95 per stage), launch timing in the system log; see [docs/benchmarks.md](docs/benchmarks.md).*
+- [x] Coalesce bursty updates and publish the newest valid snapshot without starving the UI. Preserve visible rows during same-scope refreshes. Clear stale selections and prevent operations on unavailable files. *Done: incremental Spotlight deltas by item identity, publishing at most every 3 s and paused in the background; filter passes are no longer cancelled by newer data; same-view refreshes keep rows.*
+- [x] Cache recent metadata locally using SQLite if benchmarks justify persistence. Define retention, clearing, migration and recovery from corruption. Remove revoked locations from visible and cached data. *Done with a versioned JSON cache instead of SQLite (benchmarks did not justify a database); clearing in Settings, corrupt or old caches deleted, revoked folders removed.*
+- [x] Watch authorized folders for changes and reconcile with Spotlight after sleep, dropped events, renames and volume changes. Keep Spotlight as the source for indexed content search. *Done: Downloads folder watcher, re-sync on wake and volume mount/unmount/rename, live updates verified by `make fixtures`.*
+- [x] Optimize bare `in:` searches without changing parent-path substring semantics. Test folder-only queries, content-only matches, combined operators and sorting beyond 5,000 results. *Done: folder-only searches scope to matching folders (17 s → 0.14 s, identical results to a full scan); sorting beyond 5,000 rows covered by tests.*
 
 **Exit check.** On a documented 50,000-item fixture, report median and p95 across at least 10 runs. Initial targets are under 200 ms to cached rows, 2 s to first cold results, 100 ms to input feedback, 200 ms to switch cached views and 3 s for a new local download to appear. Target idle CPU below 1% and memory below 150 MB. Record hardware, OS, cache state and missed targets. Verify results against a clean scan.
 
+*Status: met except cold-query p95 (2.0–2.5 s, from Spotlight itself), accepted as a documented limitation. Memory is now 123–135 MB settled on a 66k-item query (was 162 MB). See docs/benchmarks.md.*
+
 ## v0.5 — Safe everyday file management
 
-- [ ] Add transfer progress, cancellation and per-item outcomes. Handle collisions, partial copies, low disk space, read-only destinations and disconnected volumes without overwriting unrelated files.
-- [ ] Add Undo where safe, confirm large destructive operations and revalidate selected items before acting. Protect synthetic group rows across keyboard, menu, paste and drag paths.
-- [ ] Polish the app icon, toolbar, table widths and sidebar. Persist window layout, folder sorting and startup location. Make shortcuts configurable and document them.
-- [ ] Test tabs, pins, saved searches, breadcrumb navigation, inspector and Quick Look with duplicate filenames and moved files.
+- [x] Add transfer progress, cancellation and per-item outcomes. Handle collisions, partial copies, low disk space, read-only destinations and disconnected volumes without overwriting unrelated files. *Done: FileOperationEngine (BetterFinderCore): status-bar progress and Cancel, per-item outcomes, atomic copies via hidden temporary names, cross-volume moves that delete the original only after a complete copy, free-space, read-only and missing-destination preflight. Verified on disk images by `make operations`.*
+- [x] Add Undo where safe, confirm large destructive operations and revalidate selected items before acting. Protect synthetic group rows across keyboard, menu, paste and drag paths. *Done: Edit › Undo for move, rename, trash, copy, duplicate and new folder (copies go to the Trash, never deleted outright; undo never overwrites); confirmation above 10 items to trash; selections revalidated before acting; group rows blocked on every action path.*
+- [x] Polish the app icon, toolbar, table widths and sidebar. Persist window layout, folder sorting and startup location. Make shortcuts configurable and document them. *Done: app icon, remembered window frame, column layout and sort order (Recents and folders separately), start location and global shortcut in Settings › General, docs/shortcuts.md. Only the global shortcut is configurable; menu shortcuts follow macOS conventions.*
+- [ ] Test tabs, pins, saved searches, breadcrumb navigation, inspector and Quick Look with duplicate filenames and moved files. *Done in code: pins, tabs and saved searches with duplicate names are labelled with their folder (tested); moved pins and saved searches dim and explain themselves; the inspector summarizes multiple selections. A manual pass is in docs/manual-test-plan.md §3.*
 
 **Exit check.** Run the operation matrix on disposable fixtures. Confirm original contents survive failed or cancelled copies, moves report the actual source and destination state, and stale or grouped selections cannot affect unintended files. Validate keyboard-only use and light and dark appearance.
 
+*Status: the operation matrix passes (`make operations`). Keyboard-only and light/dark checks need a person at the screen.*
+
 ## v0.6 — First external GitHub beta
 
-- [ ] Make the native app the default install target. Move legacy Python commands behind explicit names and document cleanup of the old LaunchAgent. Preserve user files during uninstall.
-- [ ] Choose a license with maintainer approval. Add contribution, privacy and security guidance, a changelog and bug templates requesting redacted diagnostics.
-- [ ] Publish a quick start, screenshots using sample data, an unopened-download demo, troubleshooting steps, supported versions and known limitations.
-- [ ] Require passing core tests and a release build on the tagged commit. Embed version, build number and commit identity. Publish a GitHub prerelease with reproducible source-build instructions. Keep public binary distribution for v0.7.
+- [x] Make the native app the default install target. Move legacy Python commands behind explicit names and document cleanup of the old LaunchAgent. Preserve user files during uninstall. *Done: `make install` and `make uninstall`/`uninstall-all` for the native app; prototype commands are `make legacy-*`, `make legacy-uninstall` removes its LaunchAgent, and install warns if it is still present.*
+- [x] Choose a license with maintainer approval. Add contribution, privacy and security guidance, a changelog and bug templates requesting redacted diagnostics. *Done: MIT License (LICENSE), plus CONTRIBUTING, PRIVACY, SECURITY, CHANGELOG and issue and PR templates.*
+- [ ] Publish a quick start, screenshots using sample data, an unopened-download demo, troubleshooting steps, supported versions and known limitations. *Partly done: README quick start, Help › Add a Sample Download (the unopened-download demo), troubleshooting, supported versions and limitations. Screenshots with sample data still need someone at the screen.*
+- [x] Require passing core tests and a release build on the tagged commit. Embed version, build number and commit identity. Publish a GitHub prerelease with reproducible source-build instructions. Keep public binary distribution for v0.7. *Done: CI checks the embedded build identity; `.github/workflows/release.yml` tests, builds, checks the tag against VERSION and the embedded commit, and publishes a release with notes from CHANGELOG (prerelease for `-beta` versions). Per the release policy, no v0.x release is published.*
 
 **Exit check.** A tester on a clean account can build, launch, grant access, find the sample PDF and uninstall using only the documentation. Confirm the native install does not start the legacy service.
 
 ## v0.7 — Signed distribution
 
-- [ ] Set up maintainer-controlled Developer ID signing, hardened runtime, notarization and stapling. Keep credentials in protected release automation, inaccessible to pull requests.
-- [ ] Package a versioned DMG, publish SHA-256 checksums and release notes, and verify the downloaded artifact on a clean Mac.
-- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies.
+- [x] Set up maintainer-controlled Developer ID signing, hardened runtime, notarization and stapling. Keep credentials in protected release automation, inaccessible to pull requests. *Done: the maintainer's Developer ID certificate and notary key are in the `release` environment (limited to `v*` tags); a locally built DMG was signed, notarized (status Accepted), stapled and accepted by Gatekeeper as Notarized Developer ID. The CI job runs for the first time on the next release tag.*
+- [ ] Package a versioned DMG, publish SHA-256 checksums and release notes, and verify the downloaded artifact on a clean Mac. *Prepared: `make dmg` builds a versioned DMG with a SHA-256 file (verified locally, unsigned); release notes come from CHANGELOG. Clean-Mac verification of a downloaded release is still to do.*
+- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies. *Prepared: Casks/betterfinder.rb and `scripts/update-cask.sh`; update, rollback and dev/installed copies documented. The `lithium-07/homebrew-tap` repository exists (README only); the cask is published there with the first signed release.*
 
 **Exit check.** Verify signature, notarization, Gatekeeper launch, direct installation, Homebrew upgrade and removal. An upgrade preserves settings and handles any renewed permission prompts clearly.
 
 ## v0.8 — Compatibility and recovery
 
-- [ ] Exercise macOS 14 and the latest supported macOS, Apple silicon and Intel where supported. Publish the actual test matrix and state any unsupported combinations.
-- [ ] Test iCloud placeholders, offline files, external drives, Spotlight-disabled folders, permission changes, sleep/wake and a damaged cache. Avoid downloading cloud contents during passive scans.
-- [ ] Check VoiceOver labels, focus order, contrast, narrow windows and shortcut conflicts. Repeat performance tests on a large developer workspace.
+- [ ] Exercise macOS 14 and the latest supported macOS, Apple silicon and Intel where supported. Publish the actual test matrix and state any unsupported combinations. *Started: docs/compatibility.md records the real matrix (macOS 27.3 on Apple silicon fully, macOS 15 CI build and tests). macOS 14 still needs testing. Decision: Apple silicon only; Intel is not supported.*
+- [ ] Test iCloud placeholders, offline files, external drives, Spotlight-disabled folders, permission changes, sleep/wake and a damaged cache. Avoid downloading cloud contents during passive scans. *Done in code: Volumes sidebar, direct search on drives Spotlight doesn't index (bounded, no content reads, so no iCloud downloads), recovery from revoked access, sleep/wake, mounts and a damaged cache. Behavior per storage provider is documented; network shares are untested.*
+- [ ] Check VoiceOver labels, focus order, contrast, narrow windows and shortcut conflicts. Repeat performance tests on a large developer workspace. *Started: row and toolbar labels for VoiceOver, decorative icons hidden. Shortcut conflicts checked: none between commands; Close Tab moved from ⌘⌥W (the system's Close All) to ⌘W. Narrow windows: the time-range menu was squeezed to one letter and now has a fixed width while the chips scroll. Performance repeated on a 66k-item developer home folder (docs/benchmarks.md). A hands-on VoiceOver and contrast pass is still needed.*
 
 **Exit check.** Document limitations for each storage provider. Recovery requires no manual database edits, global index rebuild or blanket disk access. Verify revoked paths disappear and no private metadata enters shared diagnostics.
 
 ## v0.9 — Release candidate
 
-- [ ] Freeze features. Triage beta reports and clear all open data-loss, privacy, missing-results and crash blockers. Add a regression test or reproducible manual check for each fix.
-- [ ] Publish a signed release candidate and test clean install, upgrade from the beta, rollback and uninstall. Compare performance with v0.4 on the same fixtures.
-- [ ] Run a seven-day daily-use trial with at least three independent testers. Record failures, fixes and any accepted lower-priority issues.
+- [ ] Freeze features. Triage beta reports and clear all open data-loss, privacy, missing-results and crash blockers. Add a regression test or reproducible manual check for each fix. *Prepared: P0/P1 definitions below, bug forms that ask for Diagnostics, and docs/manual-test-plan.md. Needs beta reports.*
+- [ ] Publish the signed 1.0 beta (`v1.0.0-beta.1`, prerelease) and test clean install, upgrade between betas, rollback and uninstall through Homebrew. Compare performance with v0.4 on the same fixtures. *Prepared: signing and notarization verified locally; `Casks/betterfinder@beta.rb`, prerelease versions (BFVersion) and `scripts/update-cask.sh` routing. Performance compared in docs/benchmarks.md.*
+- [ ] Run a seven-day daily-use trial with at least three independent testers. Record failures, fixes and any accepted lower-priority issues. *Prepared: section 7 of docs/manual-test-plan.md. Needs testers.*
 
 **Exit check.** The exact candidate passes CI and the manual matrix. No unresolved P0 or P1 issues remain. Release notes describe known limitations and recovery steps.
 
 ## v1.0 — Stable release
 
-- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together.
-- [ ] Publish support channels, security reporting instructions, compatibility guarantees and a patch-release process.
-- [ ] Repeat the download-to-Recents smoke test from the public installation instructions and verify the published checksums.
+- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together. *Prepared: `git tag v1.0.0` triggers a non-prerelease release; Casks/betterfinder.rb and scripts/update-cask.sh are ready. Retire the beta cask (or point it at 1.0) at the same time.*
+- [ ] Publish support channels, security reporting instructions, compatibility guarantees and a patch-release process. *Done: SUPPORT.md (channels, compatibility guarantees, patch process), SECURITY.md.*
+- [ ] Repeat the download-to-Recents smoke test from the public installation instructions and verify the published checksums. *Prepared: section 1 of docs/manual-test-plan.md and the checksum steps in docs/releasing.md.*
 
 **Exit check.** A new user can install without developer tools, find recent files in authorized locations, understand missing results, manage files safely and upgrade or uninstall cleanly.
 
