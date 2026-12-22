@@ -4,6 +4,13 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 
 ## [Unreleased]
 
+### v0.4 — Performance and incremental updates
+- Faster: filtering 64k items takes 0.13 s (was 1.3 s); folder-only searches like `in:downloads` take 0.14 s (were 17 s).
+- Added: Recents open instantly with the rows from your last visit, then update live.
+- Changed: Spotlight changes apply incrementally, and live updates pause while BetterFinder is in the background. Idle CPU is about 0.1%.
+- Changed: refreshing keeps the current rows on screen. BetterFinder re-syncs after sleep and when drives are connected or removed.
+- Added: `--dump VIEW --bench N` and `--watch`; benchmark results in docs/benchmarks.md.
+
 ### v0.3 — Trustworthy Recents
 - Fixed: Recents set to Any Time, and searches using only operators such as `in:downloads`, returned nothing.
 - Fixed: an older Spotlight snapshot could replace a newer one.

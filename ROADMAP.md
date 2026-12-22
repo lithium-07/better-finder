@@ -2,7 +2,7 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**v0.3 (done in code, awaiting exit check on a test account).** Next milestone: v0.4.
+**v0.3–v0.4 (done in code; v0.3 exit check on a test account pending).** Next milestone: v0.5.
 
 **Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
@@ -36,13 +36,15 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.4 — Performance and incremental updates
 
-- [ ] Measure cold and warm startup, query collection, filtering, sorting and publication separately before optimizing.
-- [ ] Coalesce bursty updates and publish the newest valid snapshot without starving the UI. Preserve visible rows during same-scope refreshes. Clear stale selections and prevent operations on unavailable files.
-- [ ] Cache recent metadata locally using SQLite if benchmarks justify persistence. Define retention, clearing, migration and recovery from corruption. Remove revoked locations from visible and cached data.
-- [ ] Watch authorized folders for changes and reconcile with Spotlight after sleep, dropped events, renames and volume changes. Keep Spotlight as the source for indexed content search.
-- [ ] Optimize bare `in:` searches without changing parent-path substring semantics. Test folder-only queries, content-only matches, combined operators and sorting beyond 5,000 results.
+- [x] Measure cold and warm startup, query collection, filtering, sorting and publication separately before optimizing. *Done: `--dump VIEW --bench N` (median/p95 per stage), launch timing in the system log; see [docs/benchmarks.md](docs/benchmarks.md).*
+- [x] Coalesce bursty updates and publish the newest valid snapshot without starving the UI. Preserve visible rows during same-scope refreshes. Clear stale selections and prevent operations on unavailable files. *Done: incremental Spotlight deltas by item identity, publishing at most every 3 s and paused in the background; filter passes are no longer cancelled by newer data; same-view refreshes keep rows.*
+- [x] Cache recent metadata locally using SQLite if benchmarks justify persistence. Define retention, clearing, migration and recovery from corruption. Remove revoked locations from visible and cached data. *Done with a versioned JSON cache instead of SQLite (benchmarks did not justify a database); clearing in Settings, corrupt or old caches deleted, revoked folders removed.*
+- [x] Watch authorized folders for changes and reconcile with Spotlight after sleep, dropped events, renames and volume changes. Keep Spotlight as the source for indexed content search. *Done: Downloads folder watcher, re-sync on wake and volume mount/unmount/rename, live updates verified by `make fixtures`.*
+- [x] Optimize bare `in:` searches without changing parent-path substring semantics. Test folder-only queries, content-only matches, combined operators and sorting beyond 5,000 results. *Done: folder-only searches scope to matching folders (17 s → 0.14 s, identical results to a full scan); sorting beyond 5,000 rows covered by tests.*
 
 **Exit check.** On a documented 50,000-item fixture, report median and p95 across at least 10 runs. Initial targets are under 200 ms to cached rows, 2 s to first cold results, 100 ms to input feedback, 200 ms to switch cached views and 3 s for a new local download to appear. Target idle CPU below 1% and memory below 150 MB. Record hardware, OS, cache state and missed targets. Verify results against a clean scan.
+
+*Status: met except memory (162 MB on a 64k-item query) and cold-query p95 (2.4–2.5 s, from Spotlight itself). See docs/benchmarks.md.*
 
 ## v0.5 — Safe everyday file management
 
