@@ -2,6 +2,15 @@ import BetterFinderCore
 import CoreServices
 import Foundation
 
+/// One delivery of results. `sequence` increases with every delivery from the same query, so the
+/// receiver can drop a snapshot that arrives after a newer one (main-actor tasks are not FIFO).
+struct SpotlightSnapshot: Sendable {
+    let items: [FileItem]
+    let sequence: Int
+    let sinceStart: TimeInterval
+    let collectSeconds: TimeInterval
+}
+
 /// A live Spotlight query built on CoreServices' MDQuery.
 ///
 /// MDQuery is used instead of NSMetadataQuery because it can prefetch attributes in bulk:
@@ -18,9 +27,14 @@ final class SpotlightSearch {
     private let query: MDQuery?
     private let queue = DispatchQueue(label: "BetterFinder.spotlight", qos: .userInitiated)
     private var tokens: [NSObjectProtocol] = []
-    private let onResults: ([FileItem]) -> Void
+    private let onResults: (SpotlightSnapshot) -> Void
+    private let onCollect: (Int) -> Void
+    private var sequence = 0
+    private let started = Date()
 
-    init(queryString: String, scope: URL, onFailure: @escaping (String) -> Void, onResults: @escaping ([FileItem]) -> Void) {
+    init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
+         onFailure: @escaping (String) -> Void, onResults: @escaping (SpotlightSnapshot) -> Void) {
+        self.onCollect = onCollect
         self.scope = scope
         self.onFailure = onFailure
         self.onResults = onResults
@@ -61,6 +75,8 @@ final class SpotlightSearch {
         MDQueryDisableUpdates(query)
         defer { MDQueryEnableUpdates(query) }
         let count = MDQueryGetResultCount(query)
+        let collectStarted = Date()
+        onCollect(count)
         var items: [FileItem] = []
         items.reserveCapacity(count)
         for index in 0..<count {
@@ -87,6 +103,9 @@ final class SpotlightSearch {
                 whereFrom: (value("kMDItemWhereFroms") as? [String])?.first
             ))
         }
-        onResults(items)
+        sequence += 1
+        onResults(SpotlightSnapshot(items: items, sequence: sequence,
+                                    sinceStart: Date().timeIntervalSince(started),
+                                    collectSeconds: Date().timeIntervalSince(collectStarted)))
     }
 }

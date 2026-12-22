@@ -1,0 +1,18 @@
+import BetterFinderCore
+import Foundation
+
+/// What happened while loading the current view: timing, snapshot ordering and per-stage counts.
+/// Contains no file names, paths or search text, so it can be shared in bug reports.
+struct LoadDiagnostics: Sendable {
+    var source = ""
+    var startedAt = Date()
+    var firstResultsAfter: TimeInterval?
+    var snapshotsReceived = 0
+    var lastSnapshot = 0
+    var staleSnapshotsDropped = 0
+    var filterRunsCancelled = 0
+    var lastCollectSeconds: TimeInterval = 0
+    var lastFilterSeconds: TimeInterval = 0
+    var stats = PipelineStats()
+    var error: String?
+}

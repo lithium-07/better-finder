@@ -1,18 +1,16 @@
-import BetterFinderCore
 import Foundation
 
 /// Spotlight query strings (the `mdfind` syntax).
-enum SpotlightQueries {
-    static func recents(_ kind: RecentsKind, since: Date?) -> String {
-        guard let since else {
-            return "(kMDItemFSName == \"*\")"
-        }
-        let seconds = max(0, Int(Date().timeIntervalSince(since)))
+public enum SpotlightQueries {
+    public static func recents(_ kind: RecentsKind, since: Date?) -> String {
+        // `kMDItemFSName == "*"` matches nothing, so "any time" uses the Unix epoch as the floor.
+        let floor = since ?? Date(timeIntervalSince1970: 0)
+        let seconds = max(0, Int(Date().timeIntervalSince(floor)))
         return kind.spotlightKeys.map { "(\($0) >= $time.now(-\(seconds)))" }.joined(separator: " || ")
     }
 
     /// The name-like parts of a search go to Spotlight; the rest is applied locally.
-    static func search(_ query: SearchQuery, contents: Bool) -> String {
+    public static func search(_ query: SearchQuery, contents: Bool) -> String {
         var parts: [String] = []
         for term in query.terms {
             let t = escape(term)
@@ -28,7 +26,8 @@ enum SpotlightQueries {
             alternatives.append("kMDItemContentType == \"com.apple.application-bundle\"")
         }
         if !alternatives.isEmpty { parts.append("(" + alternatives.joined(separator: " || ") + ")") }
-        if parts.isEmpty { parts.append("(kMDItemFSName == \"*\")") }
+        // Operator-only searches (`in:downloads`) match every item; operators apply locally.
+        if parts.isEmpty { parts.append("(kMDItemContentTypeTree == \"public.item\")") }
         return parts.joined(separator: " && ")
     }
 

@@ -76,7 +76,9 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
         let candidates: [(String, Date?)] = [
             ("Opened", item.lastOpened),
             ("Downloaded", Self.downloaded.relevantDate(for: item, home: home)),
-            ("Added", item.added), ("Created", item.created), ("Edited", item.modified)
+            // "Date added" alone is not activity: copying an old file into a folder resets it.
+            // It still counts through Downloaded when the addition marks a download.
+            ("Created", item.created), ("Edited", item.modified)
         ]
         var best: (label: String, date: Date)?
         for (label, value) in candidates {

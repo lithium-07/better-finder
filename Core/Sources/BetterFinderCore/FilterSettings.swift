@@ -63,6 +63,23 @@ public struct FilterContext: Sendable {
     }
 }
 
+/// Which filter hid an item; used for diagnostics and the "hidden by filters" breakdown.
+public enum FilterReason: String, CaseIterable, Codable, Sendable {
+    case category, code, internalFile, developerFolder, library, excludedFolder, repository
+
+    public var title: String {
+        switch self {
+        case .category: "Category chips"
+        case .code: "Code files"
+        case .internalFile: "Hidden & internal"
+        case .developerFolder: "Developer folders"
+        case .library: "~/Library"
+        case .excludedFolder: "Excluded folders"
+        case .repository: "Inside code repositories"
+        }
+    }
+}
+
 /// The user's noise filters. Persisted between launches.
 public struct FilterSettings: Codable, Equatable, Sendable {
     /// Selected category chips; empty means "all categories".
@@ -122,11 +139,16 @@ public struct FilterSettings: Codable, Equatable, Sendable {
     }
 
     public func allows(_ item: FileItem, context: FilterContext) -> Bool {
-        let category = item.category
-        if !categories.isEmpty && !categories.contains(category) { return false }
+        rejection(for: item, context: context) == nil
+    }
 
-        if hideCode && category == .code && !categories.contains(.code) { return false }
-        if hideInternal && category == .system { return false }
+    /// Why `item` is hidden, or nil when it is shown.
+    public func rejection(for item: FileItem, context: FilterContext) -> FilterReason? {
+        let category = item.category
+        if !categories.isEmpty && !categories.contains(category) { return .category }
+
+        if hideCode && category == .code && !categories.contains(.code) { return .code }
+        if hideInternal && category == .system { return .internalFile }
 
         // Components to inspect: below the browse root if browsing, otherwise below home.
         let base = context.root ?? context.home
@@ -136,30 +158,30 @@ public struct FilterSettings: Codable, Equatable, Sendable {
         let ancestors = relative.dropLast()
 
         if hideInternal {
-            if relative.contains(where: { $0.hasPrefix(".") }) { return false }
+            if relative.contains(where: { $0.hasPrefix(".") }) { return .internalFile }
             if ancestors.contains(where: { NoiseRules.packageExtensions.contains(FileCategory.fileExtension(of: $0)) }) {
-                return false
+                return .internalFile
             }
         }
 
         if hideDeveloperFolders {
             // In a browse context the item itself is a developer folder name → hide it too.
-            if relative.contains(where: { NoiseRules.developerFolderNames.contains($0) }) { return false }
+            if relative.contains(where: { NoiseRules.developerFolderNames.contains($0) }) { return .developerFolder }
         }
 
         if hideLibrary && context.root == nil {
             let library = context.home.appendingPathComponent("Library")
             let mobileDocuments = library.appendingPathComponent("Mobile Documents")
-            if item.url.isInside(library) && !item.url.isInside(mobileDocuments) { return false }
+            if item.url.isInside(library) && !item.url.isInside(mobileDocuments) { return .library }
         }
 
         for path in excludedPaths where item.url.isInside(URL(fileURLWithPath: path)) {
-            return false
+            return .excludedFolder
         }
 
-        if hideInsideRepositories && isInsideRepository(item, context: context) { return false }
+        if hideInsideRepositories && isInsideRepository(item, context: context) { return .repository }
 
-        return true
+        return nil
     }
 
     private func isInsideRepository(_ item: FileItem, context: FilterContext) -> Bool {

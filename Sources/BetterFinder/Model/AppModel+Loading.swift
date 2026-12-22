@@ -17,6 +17,7 @@ extension AppModel {
         searchError = nil
         generation += 1
         let gen = generation
+        diagnostics = LoadDiagnostics(source: diagnosticSource)
         spotlight?.stop()
         spotlight = nil
         watcher = nil
@@ -43,20 +44,34 @@ extension AppModel {
     }
 
     func startSpotlight(_ queryString: String, scope: URL, gen: Int) {
+        var lastSequence = 0
         let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: { [weak self] message in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
                 self.timeoutTask?.cancel()
                 self.searchError = message
+                self.diagnostics.error = message
                 self.isLoading = false
             }
-        }) { [weak self] items in
+        }) { [weak self] snapshot in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                // Tasks hopping to the main actor can run out of order; never let an older
+                // snapshot replace a newer one.
+                guard snapshot.sequence > lastSequence else {
+                    self.diagnostics.staleSnapshotsDropped += 1
+                    return
+                }
+                lastSequence = snapshot.sequence
                 self.timeoutTask?.cancel()
                 self.searchError = nil
+                self.diagnostics.error = nil
+                self.diagnostics.snapshotsReceived += 1
+                self.diagnostics.lastSnapshot = snapshot.sequence
+                self.diagnostics.lastCollectSeconds = snapshot.collectSeconds
+                if self.diagnostics.firstResultsAfter == nil { self.diagnostics.firstResultsAfter = snapshot.sinceStart }
                 self.lastRefresh = Date()
-                self.rawItems = items
+                self.rawItems = snapshot.items
                 self.refilter()
             }
         }
@@ -64,6 +79,7 @@ extension AppModel {
             try? await Task.sleep(for: .seconds(60))
             guard !Task.isCancelled, let self, self.generation == gen, self.lastRefresh == nil else { return }
             self.searchError = "Spotlight is taking longer than expected. Check indexing and access, or retry."
+            self.diagnostics.error = self.searchError
             self.isLoading = false
         }
         spotlight = search
@@ -93,57 +109,27 @@ extension AppModel {
     }
 
     func refilter() {
+        if filterTask != nil && filtering { diagnostics.filterRunsCancelled += 1 }
         filterTask?.cancel()
         guard lastRefresh != nil else { return }
         let gen = generation
-        let items = rawItems
-        if isLoading { loadingMessage = "Filtering and sorting \(items.count.formatted()) items…" }
+        if isLoading { loadingMessage = "Filtering and sorting \(rawItems.count.formatted()) items…" }
+        filtering = true
         filterSequence += 1
         let sequence = filterSequence
-        let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)
-        let matched = contentQuery == self.query
-        let folderScope = sourceIsSpotlightSearch && searchScope == .everywhere ? nil : currentFolder
-        let query = self.query
-        let applyQuery = isSearching
+        let input = pipelineInput()
+        let kind = input.kind
         let home = self.home
-        let repositories = self.repositories
-        let context = FilterContext(home: home, root: folderScope) { repositories.isRepositoryRoot($0) }
-        let kind = sourceIsSpotlightSearch ? nil : currentRecents
-        let cutoff = filters.timeRange.cutoff()
         let order = sortOrder
         let limit = Self.rowLimit
-        let collapse = settings.collapseBursts && kind != nil && kind != .opened && !applyQuery
 
         filterTask = Task.detached(priority: .userInitiated) {
-            var kept: [(FileItem, Date?)] = []
-            var hidden = 0
-            for item in items {
-                if Task.isCancelled { return }
-                var date = item.modified
-                if let kind {
-                    if item.isBrowsableFolder && !kind.includesFolders { continue }
-                    guard let relevant = kind.relevantDate(for: item, home: home) else { continue }
-                    if let cutoff, relevant < cutoff { continue }
-                    date = relevant
-                }
-                if applyQuery && !query.matches(item, spotlightMatchedTerms: matched) { continue }
-                guard settings.allows(item, context: context) else { hidden += 1; continue }
-                kept.append((item, date))
-            }
-            var rows: [FileRow]
-            if collapse {
-                let entries = kept.map { ($0.0, $0.1 ?? .distantPast) }
-                rows = BurstGrouping.collapse(entries, home: home, threshold: Self.burstThreshold).map {
-                    FileRow(item: $0.item, date: $0.date, home: home, groupCount: $0.groupCount, kindFilter: kind)
-                }
-            } else {
-                rows = kept.map { FileRow(item: $0.0, date: $0.1, home: home, kindFilter: kind) }
-            }
+            let started = Date()
+            let output = ResultsPipeline.run(input) { Task.isCancelled }
             if Task.isCancelled { return }
-            // A real folder and its synthetic group can both appear in Downloaded.
-            // Prefer the protected group so a URL always identifies just one row.
-            let groups = Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id })
-            if !groups.isEmpty { rows.removeAll { $0.groupCount == nil && groups.contains($0.id) } }
+            let rows = output.entries.map {
+                FileRow(item: $0.item, date: $0.date, home: home, groupCount: $0.groupCount, kindFilter: kind)
+            }
             let truncated = rows.count > limit
             let finalRows = ResultPolicy.page(rows, limit: limit) { a, b in
                 for comparator in order {
@@ -153,11 +139,14 @@ extension AppModel {
                 return a.item.path < b.item.path
             }
             if Task.isCancelled { return }
-            let hiddenCount = hidden
+            let seconds = Date().timeIntervalSince(started)
             await MainActor.run {
                 guard self.generation == gen, self.filterSequence == sequence else { return }
+                self.filtering = false
                 self.rows = finalRows
-                self.hiddenCount = hiddenCount
+                self.hiddenCount = output.stats.hidden
+                self.diagnostics.stats = output.stats
+                self.diagnostics.lastFilterSeconds = seconds
                 self.truncated = truncated
                 self.isLoading = false
                 if let pending = self.pendingSelection, finalRows.contains(where: { $0.id == pending }) {
@@ -168,6 +157,27 @@ extension AppModel {
                 }
             }
         }
+    }
+
+    /// A snapshot of everything filtering depends on, safe to hand to a background task.
+    func pipelineInput() -> PipelineInput {
+        let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)
+        let folderScope = sourceIsSpotlightSearch && searchScope == .everywhere ? nil : currentFolder
+        let repositories = self.repositories
+        let kind = sourceIsSpotlightSearch ? nil : currentRecents
+        return PipelineInput(
+            items: rawItems, kind: kind, cutoff: filters.timeRange.cutoff(), query: query,
+            spotlightMatchedTerms: contentQuery == query, settings: settings,
+            context: FilterContext(home: home, root: folderScope) { repositories.isRepositoryRoot($0) },
+            collapse: settings.collapseBursts && kind != nil && kind != .opened && !isSearching,
+            burstThreshold: Self.burstThreshold)
+    }
+
+    /// Describes the current view without names or paths (safe for diagnostics).
+    var diagnosticSource: String {
+        if usesSpotlightSearch { return searchScope == .everywhere ? "Search · Entire Home" : "Search · Folder" }
+        if let kind = currentRecents { return "Recents · \(kind.title) · \(filters.timeRange.title)" }
+        return currentFolder == nil ? "None" : "Folder"
     }
 
     func scheduleSearch() {

@@ -3,12 +3,17 @@ import Testing
 @testable import BetterFinderCore
 
 @Suite struct RegressionTests {
-    @Test func activityIncludesLocalAdditions() {
+    @Test func addedAloneIsNotActivity() {
+        // ROADMAP v0.3: an older file copied into a folder (new "date added", old dates otherwise)
+        // stays outside the window. Additions count only when they mark a download.
         let now = Date()
-        let file = item("/Users/test/Documents/import.pdf", modified: now - 3600, added: now)
-        #expect(RecentsKind.activity.relevantDate(for: file, home: home) == now)
-        #expect(RecentsKind.activity.latestEvent(for: file, home: home)?.label == "Added")
-        #expect(RecentsKind.downloaded.relevantDate(for: file, home: home) == nil)
+        let old = now - 90 * 86_400
+        let copied = item("/Users/test/Documents/import.pdf", modified: old, created: old, added: now)
+        #expect(RecentsKind.activity.relevantDate(for: copied, home: home) == old)
+        let saved = item("/Users/test/Documents/report.pdf", modified: old, created: old, added: now,
+                         whereFrom: "https://example.com/report.pdf")
+        #expect(RecentsKind.activity.relevantDate(for: saved, home: home) == now)
+        #expect(RecentsKind.activity.latestEvent(for: saved, home: home)?.label == "Downloaded")
     }
 
     @Test func downloadWinsTimestampTie() {

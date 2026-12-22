@@ -72,6 +72,8 @@ final class AppModel {
     var sortOrder: [KeyPathComparator<FileRow>] = [KeyPathComparator(\FileRow.date, order: .reverse)] {
         didSet { if lastRefresh != nil { refilter() } }
     }
+    var diagnostics = LoadDiagnostics()
+    var filtering = false
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
     var loadingMessage = ""
