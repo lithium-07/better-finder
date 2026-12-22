@@ -9,6 +9,8 @@ A native macOS app for finding your files. It has live Recents, filters that hid
 With [Homebrew](https://brew.sh):
 
 ```
+brew tap lithium-07/tap
+brew trust --cask lithium-07/tap/betterfinder@beta   # Homebrew 7+ asks you to trust casks from other taps
 brew install --cask lithium-07/tap/betterfinder@beta
 ```
 
