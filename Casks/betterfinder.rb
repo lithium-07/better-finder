@@ -9,6 +9,11 @@ cask "betterfinder" do
   desc "Find recent files fast, with filters that hide code and system clutter"
   homepage "https://github.com/lithium-07/better-finder"
 
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
   conflicts_with cask: "betterfinder@beta"
   depends_on macos: :sonoma
 

@@ -81,7 +81,15 @@ No releases are published before 1.0 except the tester beta (see the release pol
 1. Set `VERSION` to `1.0.0-beta.1` and add a `## [1.0.0-beta.1] - YYYY-MM-DD` section to CHANGELOG.md.
 2. Merge to `main`, wait for CI, then `git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1`.
 3. The Release workflow publishes a prerelease and the signed-dmg job attaches the notarized DMG.
-4. Update the beta cask as above. Testers run `brew install --cask lithium-07/tap/betterfinder@beta`.
+4. Update the beta cask as above. Testers run:
+
+   ```
+   brew tap lithium-07/tap
+   brew trust --cask lithium-07/tap/betterfinder@beta   # required since Homebrew 7 for casks from other taps
+   brew install --cask lithium-07/tap/betterfinder@beta
+   ```
+
+If the GitHub macOS runners are unavailable (jobs cancelled with "not acquired by Runner", which happened for 1.0.0-beta.1), release from the maintainer's Mac instead: build in a clean worktree of the tagged commit with `BF_SIGN_IDENTITY=… BF_NOTARY_PROFILE=betterfinder ./scripts/package-dmg.sh`, cancel the tag's workflow run, and `gh release create vX --verify-tag [--prerelease] --notes-file <(scripts/release-notes.sh X)` with the DMG and its `.sha256`.
 
 The app's About panel and Diagnostics show the full version (`1.0.0-beta.1`); macOS itself sees `1.0.0`, because it only accepts numbers there.
 

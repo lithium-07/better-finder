@@ -19,6 +19,8 @@ cat <<NOTES
 Signed, notarized download: \`BetterFinder-$VERSION.dmg\` below (Apple silicon, macOS 14+). Or with Homebrew:
 
 \`\`\`
+brew tap lithium-07/tap
+brew trust --cask lithium-07/tap/$CASK   # Homebrew 7+ asks you to trust casks from other taps
 brew install --cask lithium-07/tap/$CASK
 \`\`\`
 
