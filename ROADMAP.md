@@ -2,7 +2,9 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**Next milestone — v0.3.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
+**v0.3 (done in code, awaiting exit check on a test account).** Next milestone: v0.4.
+
+**Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
 ## Release sequence
 
@@ -23,12 +25,12 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.3 — Trustworthy Recents
 
-- [ ] Build a reproducible test with disposable documents in a dedicated test account. Include a recent unopened PDF, an older PDF, a nested file, an edited document and a file moved between folders.
-- [ ] Compare direct folder enumeration, the home-scoped Spotlight query, Entire Home search and Recents for the same fixtures. Separate query omissions from missing date metadata, path mismatches, filter rejection and delayed publication.
-- [ ] Add an in-app diagnostic report with counts by stage, snapshot sequence, cancellation count, elapsed time and build identifier. Use the active app's permissions and filters. Omit filenames, paths, search strings, source URLs and contents.
-- [ ] Add first-run folder authorization and Settings controls for Downloads, Documents, Desktop and optional locations. Explain missing access, support retry after granting access and respect revocation. Persist user-selected access where needed.
-- [ ] Show initial loading, background updates, errors and genuinely empty results separately. Verify [PR #4](https://github.com/lithium-07/better-finder/pull/4) against the one-row-then-update case. A live query alone cannot establish that macOS is rebuilding its index.
-- [ ] Fix the failing stage. Where Spotlight coverage is demonstrably incomplete, supplement authorized locations with bounded filesystem metadata reads. Deduplicate results and preserve explicit exclusions. Never infer an open from a modification.
+- [x] Build a reproducible test with disposable documents in a dedicated test account. Include a recent unopened PDF, an older PDF, a nested file, an edited document and a file moved between folders. *Done: `make fixtures` (scripts/recents-fixtures.sh) uses disposable fixtures in a new home-folder directory rather than a separate account; a dedicated test account remains a manual step.*
+- [x] Compare direct folder enumeration, the home-scoped Spotlight query, Entire Home search and Recents for the same fixtures. Separate query omissions from missing date metadata, path mismatches, filter rejection and delayed publication. *Done: the fixtures showed the query and pipeline find the unopened PDF; the bugs were an empty match-all query (Any Time and `in:`-only searches returned nothing), out-of-order snapshots, and "date added" counting as activity for old copied files.*
+- [x] Add an in-app diagnostic report with counts by stage, snapshot sequence, cancellation count, elapsed time and build identifier. Use the active app's permissions and filters. Omit filenames, paths, search strings, source URLs and contents. *Done: Help › Recents Diagnostics, with Copy Report.*
+- [x] Add first-run folder authorization and Settings controls for Downloads, Documents, Desktop and optional locations. Explain missing access, support retry after granting access and respect revocation. Persist user-selected access where needed. *Done: first-run sheet and Settings › Folder Access; access is re-checked on activation. Favorites added through the open panel carry user consent. Persisted security-scoped bookmarks are deferred until sandboxing, which is out of scope for 1.0.*
+- [x] Show initial loading, background updates, errors and genuinely empty results separately. Verify [PR #4](https://github.com/lithium-07/better-finder/pull/4) against the one-row-then-update case. A live query alone cannot establish that macOS is rebuilding its index. *Done: PR #4's banner and Live state are ported; empty, error, no-access and loading states are separate.*
+- [x] Fix the failing stage. Where Spotlight coverage is demonstrably incomplete, supplement authorized locations with bounded filesystem metadata reads. Deduplicate results and preserve explicit exclusions. Never infer an open from a modification. *Done: fixed the failing stages above; ~/Downloads is read directly (top level, 2,000 entries) and merged with Spotlight.*
 
 **Exit check.** With default filters, the recent PDF appears once in both expected views before opening, including after relaunch. The older control stays outside the date window. An inaccessible folder gets an actionable status. Repeated updates cannot silently replace the fixture set with stale results. Add regression tests for the verified cause.
 
