@@ -84,17 +84,17 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.9 — Release candidate
 
-- [ ] Freeze features. Triage beta reports and clear all open data-loss, privacy, missing-results and crash blockers. Add a regression test or reproducible manual check for each fix.
-- [ ] Publish a signed release candidate and test clean install, upgrade from the beta, rollback and uninstall. Compare performance with v0.4 on the same fixtures.
-- [ ] Run a seven-day daily-use trial with at least three independent testers. Record failures, fixes and any accepted lower-priority issues.
+- [ ] Freeze features. Triage beta reports and clear all open data-loss, privacy, missing-results and crash blockers. Add a regression test or reproducible manual check for each fix. *Prepared: P0/P1 definitions below, bug forms that ask for Diagnostics, and docs/manual-test-plan.md. Needs beta reports.*
+- [ ] Publish a signed release candidate and test clean install, upgrade from the beta, rollback and uninstall. Compare performance with v0.4 on the same fixtures. *Prepared: the release workflow, signed-DMG job and benchmark method for the comparison with v0.4. Needs signing credentials.*
+- [ ] Run a seven-day daily-use trial with at least three independent testers. Record failures, fixes and any accepted lower-priority issues. *Prepared: section 7 of docs/manual-test-plan.md. Needs testers.*
 
 **Exit check.** The exact candidate passes CI and the manual matrix. No unresolved P0 or P1 issues remain. Release notes describe known limitations and recovery steps.
 
 ## v1.0 — Stable release
 
-- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together.
-- [ ] Publish support channels, security reporting instructions, compatibility guarantees and a patch-release process.
-- [ ] Repeat the download-to-Recents smoke test from the public installation instructions and verify the published checksums.
+- [ ] Tag the approved commit, verify the final signed artifacts, publish the stable GitHub Release and update the Homebrew cask and README together. *Prepared: `git tag v1.0.0` triggers a non-prerelease release; Casks/betterfinder.rb and scripts/update-cask.sh are ready.*
+- [ ] Publish support channels, security reporting instructions, compatibility guarantees and a patch-release process. *Done: SUPPORT.md (channels, compatibility guarantees, patch process), SECURITY.md.*
+- [ ] Repeat the download-to-Recents smoke test from the public installation instructions and verify the published checksums. *Prepared: section 1 of docs/manual-test-plan.md and the checksum steps in docs/releasing.md.*
 
 **Exit check.** A new user can install without developer tools, find recent files in authorized locations, understand missing results, manage files safely and upgrade or uninstall cleanly.
 
