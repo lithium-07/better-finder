@@ -30,7 +30,7 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
     public var symbol: String {
         switch self {
         case .activity: "clock"
-        case .opened: "eye"
+        case .opened: "doc.text"
         case .downloaded: "arrow.down.circle"
         case .edited: "pencil"
         case .created: "plus.circle"
