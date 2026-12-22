@@ -21,9 +21,8 @@ extension AppModel {
     func refreshAccess(thenReload: Bool = false) {
         let locations = accessLocations
         Task.detached(priority: .userInitiated) {
-            var checked: [URL: AccessState] = [:]
-            for url in locations { checked[url.standardizedFileURL] = FolderAccess.check(url) }
-            let states = checked
+            var states: [URL: AccessState] = [:]
+            for url in locations { states[url.standardizedFileURL] = FolderAccess.check(url) }
             await MainActor.run {
                 let changed = states != self.access
                 self.access = states
