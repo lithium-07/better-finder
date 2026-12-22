@@ -102,6 +102,25 @@ public struct FilterSettings: Codable, Equatable, Sendable {
         excludedPaths = (try? c.decodeIfPresent([String].self, forKey: .excludedPaths)) ?? d.excludedPaths
     }
 
+    public func adjusted(for query: SearchQuery, browsing: Bool, peek: Bool) -> Self {
+        var result = self
+        if peek || browsing || !query.isEmpty {
+            result.hideInsideRepositories = false
+            result.hideCode = false
+        }
+        if peek || !query.folders.isEmpty || query.categories.contains(.code) {
+            result.hideDeveloperFolders = false
+        }
+        if peek {
+            result.hideLibrary = false
+            result.hideInternal = false
+            result.categories = []
+        } else if !query.categories.isEmpty || !query.extensions.isEmpty {
+            result.categories = []
+        }
+        return result
+    }
+
     public func allows(_ item: FileItem, context: FilterContext) -> Bool {
         let category = item.category
         if !categories.isEmpty && !categories.contains(category) { return false }
@@ -156,22 +175,25 @@ public struct FilterSettings: Codable, Equatable, Sendable {
 
 /// Thread-safe, cached check for "is this folder a code repository root".
 public final class RepositoryDetector: @unchecked Sendable {
-    private var cache: [String: Bool] = [:]
+    private var cache: [String: (Bool, TimeInterval)] = [:]
+    private let ttl: TimeInterval
     private let lock = NSLock()
     private let fileManager = FileManager.default
 
-    public init() {}
+    public init(ttl: TimeInterval = 30) { self.ttl = ttl }
 
     public func isRepositoryRoot(_ folder: URL) -> Bool {
         let key = folder.path
         lock.lock()
-        if let hit = cache[key] { lock.unlock(); return hit }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let hit = cache[key], now - hit.1 < ttl { lock.unlock(); return hit.0 }
         lock.unlock()
         let result = NoiseRules.repositoryMarkers.contains {
             fileManager.fileExists(atPath: folder.appendingPathComponent($0).path)
         }
         lock.lock()
-        cache[key] = result
+        if cache.count >= 50000 { cache.removeAll() }
+        cache[key] = (result, now)
         lock.unlock()
         return result
     }

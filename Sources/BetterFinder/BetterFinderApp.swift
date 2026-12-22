@@ -30,9 +30,11 @@ struct BetterFinderApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    private let shortcut = GlobalShortcut()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when launched as a bare executable (`swift run`) rather than from the .app bundle.
+        if !shortcut.register() { model.hotkeyError = "Shortcut unavailable (⌃⌥⌘F)" }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -45,6 +47,12 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
+            Button("New Tab") { model.newTab() }.keyboardShortcut("t")
+            Button("Close Current Tab") { model.closeTab() }.keyboardShortcut("w", modifiers: [.command, .option])
+                .disabled(model.tabs.count < 2)
+            Button("Save Search") { model.saveSearch() }.keyboardShortcut("s").disabled(!model.isSearching)
+            Button("Toggle Inspector") { model.inspectorVisible.toggle() }.keyboardShortcut("i")
+            Button("Refresh") { model.reload() }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("New Folder") { model.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.currentFolder == nil)

@@ -14,6 +14,25 @@ struct SidebarView: View {
                 }
             }
 
+            if !model.pinned.isEmpty {
+                Section("Pinned") {
+                    ForEach(model.pinned, id: \.self) { url in
+                        Button(url.lastPathComponent) { model.open([url]) }.buttonStyle(.plain).help(url.path)
+                            .contextMenu {
+                                Button("Unpin") { model.pinned.removeAll { $0 == url } }
+                                Button("Reveal in Finder") { model.revealInFinder([url]) }
+                            }
+                    }
+                }
+            }
+            if !model.saved.isEmpty {
+                Section("Saved Searches") {
+                    ForEach(model.saved) { search in
+                        Button(search.text) { model.restore(search) }.buttonStyle(.plain)
+                            .contextMenu { Button("Remove") { model.saved.removeAll { $0.id == search.id } } }
+                    }
+                }
+            }
             Section("Locations") {
                 ForEach(model.locations, id: \.self) { url in
                     folderRow(url, symbol: symbol(for: url))

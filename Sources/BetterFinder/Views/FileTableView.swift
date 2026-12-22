@@ -32,7 +32,7 @@ struct FileTableView: View {
             return .handled
         }
         .onCopyCommand {
-            model.selectedURLs.map { NSItemProvider(object: $0 as NSURL) }
+            model.canAct(model.selectedURLs) ? model.selectedURLs.map { NSItemProvider(object: $0 as NSURL) } : []
         }
         .onPasteCommand(of: [.fileURL]) { providers in
             model.paste(providers)
@@ -61,6 +61,9 @@ struct FileTableView: View {
                 SecondaryCell(text: row.dateText)
             }
             .width(min: 110, ideal: 160)
+            TableColumn("Activity", value: \FileRow.activity) { (row: FileRow) in
+                SecondaryCell(text: row.activity)
+            }.width(min: 72, ideal: 96)
             TableColumn("Kind", value: \FileRow.kind) { (row: FileRow) in SecondaryCell(text: row.kind) }
                 .width(min: 60, ideal: 90)
             TableColumn("Where", value: \FileRow.location) { (row: FileRow) in
@@ -73,14 +76,22 @@ struct FileTableView: View {
             .width(min: 55, ideal: 75)
         } rows: {
             ForEach(model.rows) { (row: FileRow) in
-                TableRow(row).draggable(row.item.url)
+                if row.groupCount == nil {
+                    TableRow(row).draggable(row.item.url)
+                } else {
+                    TableRow(row)
+                }
             }
         }
     }
 
     @ViewBuilder
     private var emptyState: some View {
-        if model.hiddenCount > 0 {
+        if let error = model.searchError {
+            ContentUnavailableView {
+                Label("Search unavailable", systemImage: "exclamationmark.triangle")
+            } description: { Text(error) } actions: { Button("Retry") { model.reload() } }
+        } else if model.hiddenCount > 0 && !model.showEverything {
             ContentUnavailableView {
                 Label("Nothing to show", systemImage: "line.3.horizontal.decrease.circle")
             } description: {
@@ -139,7 +150,17 @@ struct FileContextMenu: View {
     let urls: [URL]
 
     var body: some View {
-        if !urls.isEmpty {
+        if urls.contains(where: { model.isGroup($0) }) {
+            if urls.count == 1 { Button("Open Group Folder") { model.open(urls) } }
+            Button("Reveal in Finder") { model.revealInFinder(urls) }
+        } else if !urls.isEmpty {
+            if urls.count == 1, let url = urls.first {
+                if model.pinned.contains(url) {
+                    Button("Unpin") { model.pinned.removeAll { $0 == url } }
+                } else {
+                    Button("Pin to Sidebar") { model.pinned.append(url) }
+                }
+            }
             Button("Open") { model.open(urls) }
             Button("Quick Look") {
                 model.selectedIDs = Set(urls)

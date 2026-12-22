@@ -52,13 +52,11 @@ app:
 run-app: app
 	@open build/BetterFinder.app
 
-# Swift Testing's macro plugin occasionally fails to load on incremental builds with the
-# Command Line Tools; retry once from clean when that happens.
 test:
-	@mkdir -p build; swift test --package-path Core 2>&1 | tee build/test.log | grep -v "search path" ; \
-	if grep -q "plugin for module 'TestingMacros' not found" build/test.log; then \
-		echo "Retrying from a clean build…"; rm -rf Core/.build; swift test --package-path Core; \
-	else ! grep -q "✘\|error:" build/test.log; fi
+	@mkdir -p build
+	@set -o pipefail; swift test --package-path Core 2>&1 | tee build/test.log || { \
+		grep -q "plugin for module 'TestingMacros' not found" build/test.log || exit 1; \
+		swift package --package-path Core clean && swift test --package-path Core; }
 
 install-app: app
 	@mkdir -p "$$HOME/Applications"

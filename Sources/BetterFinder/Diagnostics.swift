@@ -27,12 +27,12 @@ enum Diagnostics {
         let started = Date()
         let done = DispatchSemaphore(value: 0)
         var gathered: [FileItem] = []
-        let search = SpotlightSearch(queryString: queryString, scope: home) { items in
+        let search = SpotlightSearch(queryString: queryString, scope: home, onFailure: { print($0); exit(1) }) { items in
             gathered = items
             done.signal()
         }
         search.start()
-        done.wait()
+        guard done.wait(timeout: .now() + 60) == .success else { print("Search timed out"); exit(1) }
         search.stop()
         let gatherTime = Date().timeIntervalSince(started)
 

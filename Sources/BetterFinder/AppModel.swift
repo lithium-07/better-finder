@@ -16,6 +16,7 @@ enum SearchScope: Hashable {
 struct FileRow: Identifiable, Hashable, Sendable {
     let item: FileItem
     let date: Date
+    let activity: String
     let dateText: String
     let kind: String
     let location: String
@@ -27,7 +28,10 @@ struct FileRow: Identifiable, Hashable, Sendable {
     var id: URL { item.url }
     var name: String { item.name }
 
-    init(item: FileItem, date: Date?, home: URL, groupCount: Int? = nil) {
+    init(item: FileItem, date: Date?, home: URL, groupCount: Int? = nil, kindFilter: RecentsKind? = nil) {
+        self.activity = groupCount != nil ? "Grouped" : (kindFilter == .activity
+            ? RecentsKind.activity.latestEvent(for: item, home: home)?.label ?? "—"
+            : kindFilter?.title ?? "Modified")
         self.item = item
         self.date = date ?? .distantPast
         self.dateText = FileRow.format(date)
@@ -65,7 +69,7 @@ final class AppModel {
 
     var selection: SidebarItem? = .recents(.activity) {
         didSet {
-            guard selection != oldValue else { return }
+            guard !restoring, selection != oldValue else { return }
             if !navigatingHistory, let oldValue {
                 backStack.append(oldValue)
                 forwardStack.removeAll()
@@ -75,29 +79,31 @@ final class AppModel {
                 searchText = ""
             }
             selectedIDs = []
+            renameTarget = nil
+            showEverything = false
             reload()
         }
     }
 
-    private(set) var backStack: [SidebarItem] = []
-    private(set) var forwardStack: [SidebarItem] = []
+    var backStack: [SidebarItem] = []
+    var forwardStack: [SidebarItem] = []
     @ObservationIgnored private var navigatingHistory = false
 
     // MARK: Search & filters
 
     var searchText = "" {
         didSet {
-            guard searchText != oldValue else { return }
+            guard !restoring, searchText != oldValue else { return }
             if suppressSearchReload { suppressSearchReload = false; return }
             scheduleSearch()
         }
     }
     var searchScope: SearchScope = .current {
-        didSet { if searchScope != oldValue && isSearching { reload() } }
+        didSet { if !restoring && searchScope != oldValue && isSearching { reload() } }
     }
     var filters: FilterSettings {
         didSet {
-            guard filters != oldValue else { return }
+            guard !restoring, filters != oldValue else { return }
             save(filters)
             if filters.timeRange != oldValue.timeRange || filters.searchContents != oldValue.searchContents {
                 reload()
@@ -118,10 +124,28 @@ final class AppModel {
     private(set) var truncated = false
     private(set) var isLoading = false
     var sortOrder: [KeyPathComparator<FileRow>] = [KeyPathComparator(\FileRow.date, order: .reverse)] {
-        didSet { rows.sort(using: sortOrder) }
+        didSet { if lastRefresh != nil { refilter() } }
     }
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
+    var lastRefresh: Date?
+    var searchError: String?
+    var transferring = false
+    var inspectorVisible = false
+    @ObservationIgnored private var timeoutTask: Task<Void, Never>?
+    private var loadSequence = 0
+    private var filterSequence = 0
+    private var contentQuery: SearchQuery?
+    var pinned = (UserDefaults.standard.stringArray(forKey: "pins") ?? []).map { URL(fileURLWithPath: $0) } {
+        didSet { UserDefaults.standard.set(pinned.map(\.path), forKey: "pins") }
+    }
+    var saved = SavedSearch.read() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: "saved") }
+    }
+    var tabs = [BrowserTab()]
+    var activeTab = 0
+    var restoring = false
+    var hotkeyError: String?
 
     // MARK: Editing state
 
@@ -221,6 +245,16 @@ final class AppModel {
     // MARK: Loading
 
     func reload() {
+        searchTask?.cancel()
+        filterTask?.cancel()
+        timeoutTask?.cancel()
+        selectedIDs = []
+        previewURL = nil
+        rows = []
+        hiddenCount = 0
+        truncated = false
+        lastRefresh = nil
+        searchError = nil
         generation += 1
         let gen = generation
         spotlight?.stop()
@@ -228,13 +262,14 @@ final class AppModel {
         watcher = nil
         rawItems = []
         isLoading = true
+        contentQuery = filters.searchContents && isSearching ? query : nil
         sourceIsSpotlightSearch = usesSpotlightSearch
 
-        if usesSpotlightSearch {
+        if usesSpotlightSearch || contentQuery != nil {
             let scope = searchScope == .everywhere ? home : (currentFolder ?? home)
             startSpotlight(SpotlightQueries.search(query, contents: filters.searchContents), scope: scope, gen: gen)
         } else if let kind = currentRecents {
-            let since = filters.timeRange.cutoff() ?? Calendar.current.date(byAdding: .year, value: -5, to: Date())!
+            let since = filters.timeRange.cutoff()
             startSpotlight(SpotlightQueries.recents(kind, since: since), scope: home, gen: gen)
         } else if let folder = currentFolder {
             loadFolder(folder, gen: gen)
@@ -242,31 +277,52 @@ final class AppModel {
                 guard let self, self.generation == gen else { return }
                 self.loadFolder(folder, gen: gen)
             }
-        }
+        } else { isLoading = false }
     }
 
     private func startSpotlight(_ queryString: String, scope: URL, gen: Int) {
-        let search = SpotlightSearch(queryString: queryString, scope: scope) { [weak self] items in
+        let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: { [weak self] message in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.timeoutTask?.cancel()
+                self.searchError = message
+                self.isLoading = false
+            }
+        }) { [weak self] items in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                self.timeoutTask?.cancel()
+                self.searchError = nil
+                self.lastRefresh = Date()
                 self.rawItems = items
                 self.refilter()
             }
+        }
+        timeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled, let self, self.generation == gen, self.lastRefresh == nil else { return }
+            self.searchError = "Spotlight is taking longer than expected. Check indexing and access, or retry."
+            self.isLoading = false
         }
         spotlight = search
         search.start()
     }
 
     private func loadFolder(_ folder: URL, gen: Int) {
+        loadSequence += 1
+        let sequence = loadSequence
         Task.detached(priority: .userInitiated) {
             let result = Result { try FolderLoader.load(folder) }
             await MainActor.run {
-                guard self.generation == gen else { return }
+                guard self.generation == gen, self.loadSequence == sequence else { return }
                 switch result {
                 case .success(let items):
+                    self.lastRefresh = Date()
                     self.rawItems = items
                 case .failure(let error):
                     self.rawItems = []
+                    self.isLoading = false
+                    self.rows = []
                     self.alertMessage = "Couldn’t open \(folder.lastPathComponent): \(error.localizedDescription)"
                 }
                 self.refilter()
@@ -274,28 +330,21 @@ final class AppModel {
         }
     }
 
-    private var effectiveFilters: FilterSettings {
-        guard showEverything else { return filters }
-        var open = FilterSettings()
-        open.categories = filters.categories
-        open.hideCode = false
-        open.hideInternal = false
-        open.hideDeveloperFolders = false
-        open.hideInsideRepositories = false
-        open.hideLibrary = false
-        return open
-    }
-
     func refilter() {
         filterTask?.cancel()
+        guard lastRefresh != nil else { return }
         let gen = generation
         let items = rawItems
-        let settings = effectiveFilters
-        let query = query
+        filterSequence += 1
+        let sequence = filterSequence
+        let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)
+        let matched = contentQuery == self.query
+        let folderScope = sourceIsSpotlightSearch && searchScope == .everywhere ? nil : currentFolder
+        let query = self.query
         let applyQuery = isSearching
         let home = home
         let repositories = repositories
-        let context = FilterContext(home: home, root: currentFolder) { repositories.isRepositoryRoot($0) }
+        let context = FilterContext(home: home, root: folderScope) { repositories.isRepositoryRoot($0) }
         let kind = sourceIsSpotlightSearch ? nil : currentRecents
         let cutoff = filters.timeRange.cutoff()
         let order = sortOrder
@@ -314,7 +363,7 @@ final class AppModel {
                     if let cutoff, relevant < cutoff { continue }
                     date = relevant
                 }
-                if applyQuery && !query.matches(item) { continue }
+                if applyQuery && !query.matches(item, spotlightMatchedTerms: matched) { continue }
                 guard settings.allows(item, context: context) else { hidden += 1; continue }
                 kept.append((item, date))
             }
@@ -322,19 +371,28 @@ final class AppModel {
             if collapse {
                 let entries = kept.map { ($0.0, $0.1 ?? .distantPast) }
                 rows = BurstGrouping.collapse(entries, home: home, threshold: Self.burstThreshold).map {
-                    FileRow(item: $0.item, date: $0.date, home: home, groupCount: $0.groupCount)
+                    FileRow(item: $0.item, date: $0.date, home: home, groupCount: $0.groupCount, kindFilter: kind)
                 }
             } else {
-                rows = kept.map { FileRow(item: $0.0, date: $0.1, home: home) }
+                rows = kept.map { FileRow(item: $0.0, date: $0.1, home: home, kindFilter: kind) }
             }
             if Task.isCancelled { return }
-            rows.sort(using: order)
+            // A real folder and its synthetic group can both appear in Downloaded.
+            // Prefer the protected group so a URL always identifies just one row.
+            let groups = Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id })
+            if !groups.isEmpty { rows.removeAll { $0.groupCount == nil && groups.contains($0.id) } }
             let truncated = rows.count > limit
-            if truncated { rows = Array(rows.prefix(limit)) }
-            let finalRows = rows
+            let finalRows = ResultPolicy.page(rows, limit: limit) { a, b in
+                for comparator in order {
+                    let result = comparator.compare(a, b)
+                    if result != .orderedSame { return result == .orderedAscending }
+                }
+                return a.item.path < b.item.path
+            }
+            if Task.isCancelled { return }
             let hiddenCount = hidden
             await MainActor.run {
-                guard self.generation == gen else { return }
+                guard self.generation == gen, self.filterSequence == sequence else { return }
                 self.rows = finalRows
                 self.hiddenCount = hiddenCount
                 self.truncated = truncated
@@ -354,7 +412,7 @@ final class AppModel {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(220))
             guard !Task.isCancelled else { return }
-            if usesSpotlightSearch || sourceIsSpotlightSearch { reload() } else { refilter() }
+            if usesSpotlightSearch || sourceIsSpotlightSearch || filters.searchContents { reload() } else { refilter() }
         }
     }
 
@@ -448,6 +506,7 @@ final class AppModel {
 
     func beginRename(_ url: URL? = nil) {
         guard let target = url ?? (selectedURLs.count == 1 ? selectedURLs.first : nil) else { return }
+        guard canAct([target]) else { return }
         renameTarget = target
         renameText = target.lastPathComponent
     }
@@ -455,6 +514,7 @@ final class AppModel {
     func commitRename() {
         guard let target = renameTarget else { return }
         renameTarget = nil
+        guard !isGroup(target), !transferring else { return }
         let newName = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !newName.isEmpty, newName != target.lastPathComponent else { return }
         guard !newName.contains("/") else {
@@ -469,8 +529,8 @@ final class AppModel {
     }
 
     func trash(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        perform("move to Trash") {
+        guard canAct(urls) else { return }
+        background("move to Trash") {
             for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
         }
     }
@@ -478,7 +538,8 @@ final class AppModel {
     func trashSelection() { trash(selectedURLs) }
 
     func duplicate(_ urls: [URL]) {
-        perform("duplicate") {
+        guard canAct(urls) else { return }
+        background("duplicate") {
             for url in urls {
                 let copy = FileNaming.unique(url.lastPathComponent, in: url.deletingLastPathComponent(), suffix: " copy")
                 try FileManager.default.copyItem(at: url, to: copy)
@@ -487,20 +548,23 @@ final class AppModel {
     }
 
     func newFolder() {
-        guard let folder = currentFolder else { return }
+        guard !transferring, let folder = currentFolder else { return }
         let url = FileNaming.unique("untitled folder", in: folder)
         perform("create a folder") {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             self.pendingSelection = url.standardizedFileURL
-            self.beginRename(url)
+            // The new directory is not in the asynchronous folder snapshot yet.
+            self.renameTarget = url
+            self.renameText = url.lastPathComponent
         }
     }
 
     /// Moves (or copies) items into `folder`, never overwriting: clashes get " 2", " 3"…
     func transfer(_ urls: [URL], to folder: URL, copy: Bool) {
+        guard !urls.isEmpty, urls.allSatisfy({ $0.isFileURL && !isGroup($0) }) else { return }
         let items = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL || copy }
         guard !items.isEmpty else { return }
-        perform(copy ? "copy" : "move") {
+        background(copy ? "copy" : "move") {
             for url in items {
                 if folder.isInside(url) { throw CocoaError(.fileWriteInvalidFileName) }
                 let destination = FileNaming.unique(url.lastPathComponent, in: folder)
@@ -516,11 +580,13 @@ final class AppModel {
     /// Drag-and-drop: hold Option to copy instead of move.
     @discardableResult
     func drop(_ urls: [URL], into folder: URL) -> Bool {
+        guard !transferring, !urls.isEmpty, urls.allSatisfy({ $0.isFileURL && !isGroup($0) }) else { return false }
         transfer(urls, to: folder, copy: NSEvent.modifierFlags.contains(.option))
         return true
     }
 
     func chooseFolderAndTransfer(_ urls: [URL], copy: Bool) {
+        guard canAct(urls) else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -559,6 +625,26 @@ final class AppModel {
     func exclude(_ folder: URL) {
         let path = folder.standardizedFileURL.path
         if !filters.excludedPaths.contains(path) { filters.excludedPaths.append(path) }
+    }
+
+    func isGroup(_ url: URL) -> Bool {
+        rows.contains { $0.id == url && $0.groupCount != nil }
+    }
+
+    func canAct(_ urls: [URL]) -> Bool {
+        !transferring && ResultPolicy.permitsActions(urls, visible: Set(rows.map(\.id)),
+            groups: Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id }))
+    }
+
+    private func background(_ action: String, _ work: @escaping @Sendable () throws -> Void) {
+        guard !transferring else { return }
+        transferring = true
+        Task {
+            defer { transferring = false }
+            do { try await Task.detached(priority: .userInitiated, operation: work).value }
+            catch { alertMessage = "Couldn’t \(action): \(error.localizedDescription). Some items may already have completed." }
+            reload()
+        }
     }
 
     private func perform(_ action: String, _ body: () throws -> Void) {

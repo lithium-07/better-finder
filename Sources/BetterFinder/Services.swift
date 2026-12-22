@@ -14,12 +14,16 @@ final class SpotlightSearch {
         "kMDItemLastUsedDate", "kMDItemDateAdded", "kMDItemDownloadedDate", "kMDItemWhereFroms",
     ]
 
+    private let onFailure: (String) -> Void
+    private let scope: URL
     private let query: MDQuery?
     private let queue = DispatchQueue(label: "BetterFinder.spotlight", qos: .userInitiated)
     private var tokens: [NSObjectProtocol] = []
     private let onResults: ([FileItem]) -> Void
 
-    init(queryString: String, scope: URL, onResults: @escaping ([FileItem]) -> Void) {
+    init(queryString: String, scope: URL, onFailure: @escaping (String) -> Void, onResults: @escaping ([FileItem]) -> Void) {
+        self.scope = scope
+        self.onFailure = onFailure
         self.onResults = onResults
         query = MDQueryCreate(kCFAllocatorDefault, queryString as CFString, Self.attributes as CFArray, nil)
         guard let query else { return }
@@ -35,11 +39,15 @@ final class SpotlightSearch {
 
     func start() {
         guard let query else {
-            onResults([])
+            onFailure("Spotlight could not parse this query.")
             return
         }
         queue.async {
-            if !MDQueryExecute(query, CFOptionFlags(kMDQueryWantsUpdates.rawValue)) { self.onResults([]) }
+            guard FileManager.default.isReadableFile(atPath: self.scope.path) else {
+                self.onFailure("Search location is unavailable. Check Files and Folders permissions.")
+                return
+            }
+            if !MDQueryExecute(query, CFOptionFlags(kMDQueryWantsUpdates.rawValue)) { self.onFailure("Spotlight could not start. Check indexing and folder access.") }
         }
     }
 
@@ -76,7 +84,7 @@ final class SpotlightSearch {
                 modified: value("kMDItemFSContentChangeDate") as? Date,
                 lastOpened: value("kMDItemLastUsedDate") as? Date,
                 added: value("kMDItemDateAdded") as? Date,
-                downloaded: value("kMDItemDownloadedDate") as? Date,
+                downloaded: (value("kMDItemDownloadedDate") as? Date) ?? (value("kMDItemDownloadedDate") as? [Date])?.max(),
                 whereFrom: (value("kMDItemWhereFroms") as? [String])?.first
             ))
         }
@@ -86,7 +94,10 @@ final class SpotlightSearch {
 
 /// Spotlight query strings (the `mdfind` syntax).
 enum SpotlightQueries {
-    static func recents(_ kind: RecentsKind, since: Date) -> String {
+    static func recents(_ kind: RecentsKind, since: Date?) -> String {
+        guard let since else {
+            return "(kMDItemFSName == \"*\")"
+        }
         let seconds = max(0, Int(Date().timeIntervalSince(since)))
         return kind.spotlightKeys.map { "(\($0) >= $time.now(-\(seconds)))" }.joined(separator: " || ")
     }

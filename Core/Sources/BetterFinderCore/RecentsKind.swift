@@ -43,7 +43,7 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
         case .activity:
             ["kMDItemLastUsedDate", "kMDItemDownloadedDate", "kMDItemDateAdded", "kMDItemFSContentChangeDate", "kMDItemFSCreationDate"]
         case .opened: ["kMDItemLastUsedDate"]
-        case .downloaded: ["kMDItemDownloadedDate", "kMDItemDateAdded"]
+        case .downloaded: ["kMDItemDownloadedDate", "kMDItemDateAdded", "kMDItemFSCreationDate"]
         case .edited: ["kMDItemFSContentChangeDate"]
         case .created: ["kMDItemFSCreationDate"]
         }
@@ -68,10 +68,20 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
             }
             return nil
         case .activity:
-            let dates = RecentsKind.allCases
-                .filter { $0 != .activity }
-                .compactMap { $0.relevantDate(for: item, home: home) }
-            return dates.max()
+            return latestEvent(for: item, home: home)?.date
         }
+    }
+
+    public func latestEvent(for item: FileItem, home: URL) -> (label: String, date: Date)? {
+        let candidates: [(String, Date?)] = [
+            ("Opened", item.lastOpened),
+            ("Downloaded", Self.downloaded.relevantDate(for: item, home: home)),
+            ("Added", item.added), ("Created", item.created), ("Edited", item.modified)
+        ]
+        var best: (label: String, date: Date)?
+        for (label, value) in candidates {
+            if let value, best.map({ value > $0.date }) ?? true { best = (label, value) }
+        }
+        return best
     }
 }
