@@ -98,6 +98,10 @@ final class AppModel {
     var folderAccessDenied = false
     @ObservationIgnored var spotlightItems: [FileItem] = []
     @ObservationIgnored var downloadItems: [FileItem] = []
+    @ObservationIgnored var directItems: [FileItem] = []
+    /// Explains results that came from walking a folder rather than from Spotlight.
+    var directSearchNote: String?
+    var volumes: [URL] = AppModel.mountedVolumes()
     @ObservationIgnored var downloadsWatcher: FolderWatcher?
 
     // MARK: Cache and update pacing

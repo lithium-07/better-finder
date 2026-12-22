@@ -71,6 +71,12 @@ struct ViewNotices: View {
                     .foregroundStyle(.secondary)
             }
         }
+        if let note = model.directSearchNote, model.isSearching {
+            notice {
+                Image(systemName: "externaldrive").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(note).foregroundStyle(.secondary)
+            }
+        }
         if model.currentFolder == nil, !model.deniedLocations.isEmpty {
             notice {
                 Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)

@@ -35,6 +35,8 @@ extension AppModel {
         rawItems = []
         spotlightItems = []
         downloadItems = []
+        directItems = []
+        directSearchNote = nil
         collecting = false
         filtering = false
         folderError = nil
@@ -51,6 +53,7 @@ extension AppModel {
             let queryString = SpotlightQueries.search(query, contents: filters.searchContents)
             let query = self.query
             loadingMessage = "Finding matching folders…"
+            if needsDirectSearch(scope) { startDirectSearch(query, in: scope, gen: gen) }
             Task.detached(priority: .userInitiated) {
                 let scopes = SpotlightScopes.resolve(query, in: scope)
                 await MainActor.run {
@@ -178,7 +181,7 @@ extension AppModel {
     /// Bursts of updates are coalesced: while a filtering pass runs, newer data waits for it to
     /// publish instead of cancelling it, so continuous changes cannot starve the table.
     func combineSources() {
-        let merged = SnapshotMerge.merge(spotlight: spotlightItems, supplement: downloadItems)
+        let merged = SnapshotMerge.merge(spotlight: spotlightItems, supplement: downloadItems + directItems)
         rawItems = SnapshotMerge.removing(merged, under: deniedLocations)
         if lastRefresh == nil && !rawItems.isEmpty { lastRefresh = Date() }
         if filtering && filterTask != nil {

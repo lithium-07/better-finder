@@ -4,6 +4,12 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 
 ## [Unreleased]
 
+### v0.8 — Compatibility and recovery (in progress)
+- Added: a Volumes section in the sidebar for external drives, disk images and network shares.
+- Added: searching a folder on another drive also walks it directly, so drives Spotlight doesn't index still return results.
+- Added: VoiceOver labels for file rows and group rows.
+- Added: docs/compatibility.md with the test matrix, storage-provider behavior and recovery steps.
+
 ## [0.6.0] — not yet tagged
 
 First external beta. Covers the v0.3–v0.6 milestones; tag it once the manual exit checks in ROADMAP.md pass.

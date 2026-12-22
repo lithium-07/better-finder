@@ -50,7 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for name in [NSWorkspace.didWakeNotification, NSWorkspace.didMountNotification,
                      NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.model.reload(preservingRows: true) }
+                MainActor.assumeIsolated {
+                    self?.model.refreshVolumes()
+                    self?.model.reload(preservingRows: true)
+                }
             }
         }
     }

@@ -50,6 +50,17 @@ struct SidebarView: View {
                 }
             }
 
+            if !model.volumes.isEmpty {
+                Section("Volumes") {
+                    ForEach(model.volumes, id: \.self) { url in
+                        Label(model.volumeName(url), systemImage: "externaldrive")
+                            .tag(SidebarItem.folder(url))
+                            .help(url.path)
+                            .dropDestination(for: URL.self) { urls, _ in model.drop(urls, into: url) }
+                    }
+                }
+            }
+
             Section {
                 ForEach(model.favorites, id: \.self) { url in
                     folderRow(url, symbol: "folder")

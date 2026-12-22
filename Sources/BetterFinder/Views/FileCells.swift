@@ -23,6 +23,8 @@ struct NameCell: View {
             }
         }
         .help(row.item.path)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.groupCount.map { "\(row.name), folder with \($0) recent files" } ?? row.name)
     }
 }
 
