@@ -115,7 +115,7 @@ func item(
         var s = FilterSettings()
         s.hideCode = false
         s.hideInsideRepositories = true
-        let c = FilterContext(home: home, isRepositoryRoot: { $0.path == "/Users/test/code/app" })
+        let c = FilterContext(home: home, isRepositoryRoot: { $0 == "/Users/test/code/app" })
         #expect(!s.allows(item("/Users/test/code/app/docs/design.pdf"), context: c))
         #expect(s.allows(item("/Users/test/Documents/design.pdf"), context: c))
     }

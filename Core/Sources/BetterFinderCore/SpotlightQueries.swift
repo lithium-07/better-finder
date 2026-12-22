@@ -31,6 +31,11 @@ public enum SpotlightQueries {
         return parts.joined(separator: " && ")
     }
 
+    /// Folders whose name contains `term` (case- and diacritic-insensitive).
+    public static func folders(named term: String) -> String {
+        "(kMDItemContentType == \"public.folder\") && (kMDItemFSName == \"*\(escape(term))*\"cd)"
+    }
+
     private static func escape(_ s: String) -> String {
         var out = ""
         for c in s {

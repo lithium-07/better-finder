@@ -18,13 +18,14 @@ public enum BurstGrouping {
     /// are never collapsed.
     public static func collapse(_ entries: [(FileItem, Date)], home: URL, threshold: Int) -> [GroupedEntry] {
         var nodes = entries.map { GroupedEntry(item: $0.0, date: $0.1, groupCount: nil) }
-        let minimumDepth = home.standardizedFileURL.pathComponents.count + 2
+        // Components exclude the root: home "/Users/me" has 2; its children (never collapsed) have 3.
+        let minimumDepth = PathString.depth(home.standardizedFileURL.path) + 2
 
         while true {
             // Rows beneath each collapsible folder.
-            var counts: [[String]: Int] = [:]
+            var counts: [[Substring]: Int] = [:]
             for node in nodes {
-                let parent = node.item.parentURL.standardizedFileURL.pathComponents
+                let parent = node.item.parentPath.split(separator: "/")
                 guard parent.count >= minimumDepth else { continue }
                 for depth in minimumDepth...parent.count {
                     counts[Array(parent.prefix(depth)), default: 0] += 1
@@ -32,7 +33,7 @@ public enum BurstGrouping {
             }
             let busy = Set(counts.compactMap { $0.value >= threshold ? $0.key : nil })
             // Collapse only the deepest busy folders this round: those with no busy folder beneath them.
-            var hasBusyChild = Set<[String]>()
+            var hasBusyChild = Set<[Substring]>()
             for folder in busy where folder.count > minimumDepth {
                 hasBusyChild.insert(Array(folder.dropLast()))
             }
@@ -40,9 +41,9 @@ public enum BurstGrouping {
             if targets.isEmpty { break }
 
             var kept: [GroupedEntry] = []
-            var groups: [[String]: (count: Int, date: Date)] = [:]
+            var groups: [[Substring]: (count: Int, date: Date)] = [:]
             for node in nodes {
-                let parent = node.item.parentURL.standardizedFileURL.pathComponents
+                let parent = node.item.parentPath.split(separator: "/")
                 let target = parent.count >= minimumDepth
                     ? (minimumDepth...parent.count).lazy.map { Array(parent.prefix($0)) }.first(where: targets.contains)
                     : nil
@@ -57,7 +58,7 @@ public enum BurstGrouping {
                 )
             }
             for (components, group) in groups {
-                let path = NSString.path(withComponents: components)
+                let path = "/" + components.joined(separator: "/")
                 let folder = FileItem(
                     url: URL(fileURLWithPath: path, isDirectory: true),
                     isDirectory: true, isPackage: false, size: nil,

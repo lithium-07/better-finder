@@ -68,6 +68,7 @@ public enum ResultsPipeline {
         var kept: [(FileItem, Date?)] = []
         kept.reserveCapacity(input.items.count)
         let applyQuery = !input.query.isEmpty
+        let memo = FolderVerdictMemo()
 
         for (index, item) in input.items.enumerated() {
             if index % 2048 == 0 && isCancelled() { break }
@@ -82,7 +83,7 @@ public enum ResultsPipeline {
                 stats.notMatchingSearch += 1
                 continue
             }
-            if let reason = input.settings.rejection(for: item, context: input.context) {
+            if let reason = input.settings.rejection(for: item, context: input.context, memo: memo) {
                 stats.hidden += 1
                 stats.hiddenByReason[reason, default: 0] += 1
                 continue

@@ -62,8 +62,7 @@ public enum RecentsKind: String, CaseIterable, Codable, Hashable, Sendable, Iden
             if let downloaded = item.downloaded { return downloaded }
             if item.whereFrom != nil { return item.added ?? item.created }
             // Only things saved straight into ~/Downloads count; the insides of unzipped folders don't.
-            let downloads = home.appendingPathComponent("Downloads")
-            if item.parentURL.standardizedFileURL.path == downloads.standardizedFileURL.path {
+            if item.parentPath == (home.path as NSString).appendingPathComponent("Downloads") {
                 return item.added ?? item.created
             }
             return nil

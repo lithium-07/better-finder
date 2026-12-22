@@ -14,6 +14,7 @@ public enum SnapshotMerge {
     /// Removes items inside locations the user has revoked access to.
     public static func removing(_ items: [FileItem], under revoked: [URL]) -> [FileItem] {
         guard !revoked.isEmpty else { return items }
-        return items.filter { item in !revoked.contains { item.url.isInside($0) } }
+        let paths = revoked.map { $0.standardizedFileURL.path }
+        return items.filter { item in !paths.contains { item.isInside(path: $0) } }
     }
 }

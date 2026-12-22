@@ -38,7 +38,7 @@ public struct SearchQuery: Equatable, Sendable {
         if !categories.isEmpty && !categories.contains(item.category) { return false }
         if !extensions.isEmpty && !extensions.contains(FileCategory.fileExtension(of: name)) { return false }
         if !folders.isEmpty {
-            let parent = item.parentURL.path
+            let parent = item.parentPath
             for folder in folders where !parent.localizedStandardContains(folder) { return false }
         }
         return true

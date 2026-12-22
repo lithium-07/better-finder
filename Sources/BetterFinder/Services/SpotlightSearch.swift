@@ -23,7 +23,7 @@ final class SpotlightSearch {
     ]
 
     private let onFailure: (String) -> Void
-    private let scope: URL
+    private let scopes: [URL]
     private let query: MDQuery?
     private let queue = DispatchQueue(label: "BetterFinder.spotlight", qos: .userInitiated)
     private var tokens: [NSObjectProtocol] = []
@@ -32,15 +32,21 @@ final class SpotlightSearch {
     private var sequence = 0
     private let started = Date()
 
-    init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
+    convenience init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
+                     onFailure: @escaping (String) -> Void, onResults: @escaping (SpotlightSnapshot) -> Void) {
+        self.init(queryString: queryString, scopes: [scope], onCollect: onCollect, onFailure: onFailure, onResults: onResults)
+    }
+
+    /// An empty `scopes` list delivers one empty snapshot: no folder can contain a match.
+    init(queryString: String, scopes: [URL], onCollect: @escaping (Int) -> Void = { _ in },
          onFailure: @escaping (String) -> Void, onResults: @escaping (SpotlightSnapshot) -> Void) {
         self.onCollect = onCollect
-        self.scope = scope
+        self.scopes = scopes
         self.onFailure = onFailure
         self.onResults = onResults
         query = MDQueryCreate(kCFAllocatorDefault, queryString as CFString, Self.attributes as CFArray, nil)
         guard let query else { return }
-        MDQuerySetSearchScope(query, [scope.path] as CFArray, 0)
+        MDQuerySetSearchScope(query, scopes.map(\.path) as CFArray, 0)
         MDQuerySetDispatchQueue(query, queue)
         let center = NotificationCenter.default
         for name in [kMDQueryDidFinishNotification, kMDQueryDidUpdateNotification].compactMap({ $0 }) {
@@ -56,7 +62,11 @@ final class SpotlightSearch {
             return
         }
         queue.async {
-            guard FileManager.default.isReadableFile(atPath: self.scope.path) else {
+            if self.scopes.isEmpty {
+                self.onResults(SpotlightSnapshot(items: [], sequence: 1, sinceStart: 0, collectSeconds: 0))
+                return
+            }
+            guard self.scopes.contains(where: { FileManager.default.isReadableFile(atPath: $0.path) }) else {
                 self.onFailure("Search location is unavailable. Check Files and Folders permissions.")
                 return
             }
@@ -82,7 +92,8 @@ final class SpotlightSearch {
         for index in 0..<count {
             guard let raw = MDQueryGetResultAtIndex(query, index) else { continue }
             let mdItem = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
-            guard let path = MDItemCopyAttribute(mdItem, kMDItemPath) as? String else { continue }
+            guard var path = MDItemCopyAttribute(mdItem, kMDItemPath) as? String else { continue }
+            path.makeContiguousUTF8()  // native UTF-8 before URL work; bridged strings are slow
             func value(_ key: String) -> AnyObject? {
                 MDQueryGetAttributeValueOfResultAtIndex(query, key as CFString, index)
                     .map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }

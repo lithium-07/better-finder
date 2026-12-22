@@ -36,10 +36,20 @@ extension AppModel {
 
         if usesSpotlightSearch || contentQuery != nil {
             let scope = searchScope == .everywhere ? home : (currentFolder ?? home)
-            startSpotlight(SpotlightQueries.search(query, contents: filters.searchContents), scope: scope, gen: gen)
+            let queryString = SpotlightQueries.search(query, contents: filters.searchContents)
+            let query = self.query
+            loadingMessage = "Finding matching folders…"
+            Task.detached(priority: .userInitiated) {
+                let scopes = SpotlightScopes.resolve(query, in: scope)
+                await MainActor.run {
+                    guard self.generation == gen else { return }
+                    self.loadingMessage = "Searching Spotlight…"
+                    self.startSpotlight(queryString, scopes: scopes, gen: gen)
+                }
+            }
         } else if let kind = currentRecents {
             let since = filters.timeRange.cutoff()
-            startSpotlight(SpotlightQueries.recents(kind, since: since), scope: home, gen: gen)
+            startSpotlight(SpotlightQueries.recents(kind, since: since), scopes: [home], gen: gen)
             if kind != .opened && accessState(for: downloadsURL) == .granted { startDownloadsReader(gen: gen) }
         } else if let folder = currentFolder {
             loadingMessage = "Reading folder…"
@@ -51,9 +61,9 @@ extension AppModel {
         } else { isLoading = false }
     }
 
-    func startSpotlight(_ queryString: String, scope: URL, gen: Int) {
+    func startSpotlight(_ queryString: String, scopes: [URL], gen: Int) {
         var lastSequence = 0
-        let search = SpotlightSearch(queryString: queryString, scope: scope, onCollect: { [weak self] count in
+        let search = SpotlightSearch(queryString: queryString, scopes: scopes, onCollect: { [weak self] count in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
                 self.collecting = true

@@ -4,7 +4,7 @@ import Foundation
 /// Command-line diagnostics. Runs the same Spotlight query and `ResultsPipeline` as the window:
 ///
 ///     BetterFinder --dump <activity|opened|downloaded|edited|created|search:TEXT>
-///                  [--scope PATH] [--range today|week|month|quarter|year|any] [--paths]
+///                  [--scope PATH] [--range today|week|month|quarter|year|any] [--paths] [--bench N]
 ///
 /// Prints counts for each stage. `--paths` also lists every row; use it only on fixtures,
 /// never in shared bug reports.
@@ -33,10 +33,16 @@ enum Diagnostics {
             exit(2)
         }
 
+        if let runs = option("--bench").flatMap(Int.init) {
+            bench(runs: runs, queryString: queryString, scope: scope, home: home, kind: query.isEmpty ? kind : nil,
+                  query: query, range: range)
+            exit(0)
+        }
+
         let done = DispatchSemaphore(value: 0)
         var snapshot: SpotlightSnapshot?
         var failure: String?
-        let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: {
+        let search = SpotlightSearch(queryString: queryString, scopes: SpotlightScopes.resolve(query, in: scope), onFailure: {
             failure = $0
             done.signal()
         }) {
@@ -77,5 +83,73 @@ enum Diagnostics {
                 + entry.item.url.abbreviatedPath(home: home) + group)
         }
         exit(0)
+    }
+
+    /// Runs the full query + pipeline `runs` times and reports median and p95 per stage.
+    private static func bench(runs: Int, queryString: String, scope: URL, home: URL, kind: RecentsKind?,
+                              query: SearchQuery, range: TimeRange) {
+        var first: [Double] = [], read: [Double] = [], filter: [Double] = [], total: [Double] = []
+        var received = 0, rows = 0
+        for _ in 0..<max(1, runs) {
+            let started = Date()
+            let done = DispatchSemaphore(value: 0)
+            var snapshot: SpotlightSnapshot?
+            let scopes = SpotlightScopes.resolve(query, in: scope)
+            let search = SpotlightSearch(queryString: queryString, scopes: scopes, onFailure: { _ in done.signal() }) {
+                if snapshot == nil { snapshot = $0; done.signal() }
+            }
+            search.start()
+            _ = done.wait(timeout: .now() + 120)
+            search.stop()
+            guard let snapshot else { print("Spotlight failed"); return }
+            let filterStarted = Date()
+            var settings = FilterSettings()
+            settings.timeRange = range
+            let detector = RepositoryDetector()
+            let output = ResultsPipeline.run(PipelineInput(
+                items: snapshot.items, kind: kind, cutoff: range.cutoff(), query: query, settings: settings,
+                context: FilterContext(home: home) { detector.isRepositoryRoot($0) },
+                collapse: kind != nil && kind != .opened && query.isEmpty, burstThreshold: AppModel.burstThreshold))
+            filter.append(Date().timeIntervalSince(filterStarted))
+            first.append(snapshot.sinceStart)
+            read.append(snapshot.collectSeconds)
+            total.append(Date().timeIntervalSince(started))
+            received = output.stats.received
+            rows = output.stats.rows
+        }
+        func stat(_ name: String, _ values: [Double]) {
+            let v = values.sorted()
+            let median = v[v.count / 2]
+            let p95 = v[min(v.count - 1, Int((Double(v.count) * 0.95).rounded(.up)) - 1)]
+            print(String(format: "%-22@ median %7.0f ms   p95 %7.0f ms", name as NSString, median * 1000, p95 * 1000))
+        }
+        print("\(runs) runs · \(received) Spotlight items → \(rows) rows · \(ProcessInfo.processInfo.machineDescription)")
+        stat("Spotlight first results", first)
+        stat("  of which reading", read)
+        stat("Filter, group, sort", filter)
+        stat("Total", total)
+        print(String(format: "Resident memory: %.0f MB", Double(ProcessInfo.processInfo.residentBytes) / 1_048_576))
+    }
+}
+
+extension ProcessInfo {
+    var residentBytes: UInt64 {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) / 4
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.resident_size : 0
+    }
+
+    var machineDescription: String {
+        var size = 0
+        sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0)
+        var buffer = [CChar](repeating: 0, count: size)
+        sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0)
+        return "\(String(cString: buffer)), \(processorCount) cores, \(physicalMemory / 1_073_741_824) GB, "
+            + "macOS \(operatingSystemVersion.majorVersion).\(operatingSystemVersion.minorVersion)"
     }
 }
