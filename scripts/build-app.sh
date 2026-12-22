@@ -10,12 +10,24 @@ BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [ -n "$(git status --porcelain -- Sources Core Package.swift 2>/dev/null)" ]; then COMMIT="$COMMIT-dirty"; fi
 
-swift build -c "$CONFIG" --product BetterFinder
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/BetterFinder"
-
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/BetterFinder"
+
+# UNIVERSAL=1 builds for Apple silicon and Intel and joins them (release DMGs do this).
+# Both architectures build into the same products folder, so each binary is copied out first.
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+    SLICES=()
+    for arch in arm64 x86_64; do
+        swift build -c "$CONFIG" --product BetterFinder --triple "$arch-apple-macosx14.0"
+        cp "$(swift build -c "$CONFIG" --triple "$arch-apple-macosx14.0" --show-bin-path)/BetterFinder" "build/BetterFinder-$arch"
+        SLICES+=("build/BetterFinder-$arch")
+    done
+    lipo -create "${SLICES[@]}" -output "$APP/Contents/MacOS/BetterFinder"
+    rm -f "${SLICES[@]}"
+else
+    swift build -c "$CONFIG" --product BetterFinder
+    cp "$(swift build -c "$CONFIG" --show-bin-path)/BetterFinder" "$APP/Contents/MacOS/BetterFinder"
+fi
 [ -f Resources/AppIcon.icns ] || swift scripts/make-icon.swift Resources/AppIcon.icns
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
@@ -50,4 +62,4 @@ PLIST
 # requirement to the bundle identifier instead so permissions survive rebuilds. Release builds are
 # signed with a Developer ID instead (ROADMAP v0.7).
 codesign --force --sign - --requirements '=designated => identifier "com.betterfinder.app"' "$APP" >/dev/null
-echo "Built $APP ($VERSION, build $BUILD, $COMMIT)"
+echo "Built $APP ($VERSION, build $BUILD, $COMMIT; $(lipo -archs "$APP/Contents/MacOS/BetterFinder"))"

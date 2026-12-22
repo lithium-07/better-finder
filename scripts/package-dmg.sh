@@ -15,7 +15,7 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 APP="build/BetterFinder.app"
 DMG="build/BetterFinder-$VERSION.dmg"
 
-./scripts/build-app.sh
+UNIVERSAL=1 ./scripts/build-app.sh
 
 if [ -n "${BF_SIGN_IDENTITY:-}" ]; then
     echo "Signing with Developer ID (hardened runtime)…"
