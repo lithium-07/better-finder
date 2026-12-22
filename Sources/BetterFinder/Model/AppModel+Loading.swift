@@ -21,7 +21,14 @@ extension AppModel {
         spotlight?.stop()
         spotlight = nil
         watcher = nil
+        downloadsWatcher = nil
         rawItems = []
+        spotlightItems = []
+        downloadItems = []
+        collecting = false
+        filtering = false
+        folderError = nil
+        folderAccessDenied = false
         isLoading = true
         loadingMessage = "Searching Spotlight…"
         contentQuery = filters.searchContents && isSearching ? query : nil
@@ -33,6 +40,7 @@ extension AppModel {
         } else if let kind = currentRecents {
             let since = filters.timeRange.cutoff()
             startSpotlight(SpotlightQueries.recents(kind, since: since), scope: home, gen: gen)
+            if kind != .opened && accessState(for: downloadsURL) == .granted { startDownloadsReader(gen: gen) }
         } else if let folder = currentFolder {
             loadingMessage = "Reading folder…"
             loadFolder(folder, gen: gen)
@@ -45,9 +53,16 @@ extension AppModel {
 
     func startSpotlight(_ queryString: String, scope: URL, gen: Int) {
         var lastSequence = 0
-        let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: { [weak self] message in
+        let search = SpotlightSearch(queryString: queryString, scope: scope, onCollect: { [weak self] count in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.collecting = true
+                self.loadingMessage = "Reading \(count.formatted()) Spotlight results…"
+            }
+        }, onFailure: { [weak self] message in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                self.collecting = false
                 self.timeoutTask?.cancel()
                 self.searchError = message
                 self.diagnostics.error = message
@@ -62,6 +77,7 @@ extension AppModel {
                     self.diagnostics.staleSnapshotsDropped += 1
                     return
                 }
+                self.collecting = false
                 lastSequence = snapshot.sequence
                 self.timeoutTask?.cancel()
                 self.searchError = nil
@@ -71,13 +87,14 @@ extension AppModel {
                 self.diagnostics.lastCollectSeconds = snapshot.collectSeconds
                 if self.diagnostics.firstResultsAfter == nil { self.diagnostics.firstResultsAfter = snapshot.sinceStart }
                 self.lastRefresh = Date()
-                self.rawItems = snapshot.items
-                self.refilter()
+                self.spotlightItems = snapshot.items
+                self.combineSources()
             }
         }
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(60))
             guard !Task.isCancelled, let self, self.generation == gen, self.lastRefresh == nil else { return }
+            self.collecting = false
             self.searchError = "Spotlight is taking longer than expected. Check indexing and access, or retry."
             self.diagnostics.error = self.searchError
             self.isLoading = false
@@ -96,16 +113,51 @@ extension AppModel {
                 switch result {
                 case .success(let items):
                     self.lastRefresh = Date()
+                    self.folderError = nil
+                    self.folderAccessDenied = false
                     self.rawItems = items
                 case .failure(let error):
                     self.rawItems = []
                     self.isLoading = false
                     self.rows = []
-                    self.alertMessage = "Couldn’t open \(folder.lastPathComponent): \(error.localizedDescription)"
+                    self.folderAccessDenied = FolderAccess.isPermissionError(error)
+                    self.folderError = self.folderAccessDenied
+                        ? "BetterFinder isn’t allowed to read “\(self.displayName(for: folder))”."
+                        : "Couldn’t open “\(folder.lastPathComponent)”: \(error.localizedDescription)"
+                    self.diagnostics.error = self.folderAccessDenied ? "Folder access denied" : "Folder unreadable"
                 }
                 self.refilter()
             }
         }
+    }
+
+    /// Reads ~/Downloads directly and keeps watching it, so new downloads appear immediately.
+    func startDownloadsReader(gen: Int) {
+        let downloads = downloadsURL
+        let cutoff = filters.timeRange.cutoff()
+        func read() {
+            Task.detached(priority: .userInitiated) {
+                let items = DownloadsReader.read(downloads, since: cutoff)
+                await MainActor.run {
+                    guard self.generation == gen else { return }
+                    self.downloadItems = items
+                    self.combineSources()
+                }
+            }
+        }
+        read()
+        downloadsWatcher = FolderWatcher(url: downloads) { [weak self] in
+            guard let self, self.generation == gen else { return }
+            read()
+        }
+    }
+
+    /// Merges Spotlight with direct reads and drops files in folders the user has not allowed.
+    func combineSources() {
+        let merged = SnapshotMerge.merge(spotlight: spotlightItems, supplement: downloadItems)
+        rawItems = SnapshotMerge.removing(merged, under: deniedLocations)
+        if lastRefresh == nil && !rawItems.isEmpty { lastRefresh = Date() }
+        refilter()
     }
 
     func refilter() {

@@ -43,7 +43,7 @@ struct FileTableView: View {
         }
         .overlay {
             if model.rows.isEmpty {
-                if model.isLoading {
+                if model.updating {
                     VStack(spacing: 10) {
                         ProgressView().controlSize(.regular)
                         Text(model.loadingMessage).font(.headline)
@@ -101,7 +101,20 @@ struct FileTableView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if let error = model.searchError {
+        if model.folderAccessDenied, let error = model.folderError {
+            ContentUnavailableView {
+                Label("No access", systemImage: "lock.fill")
+            } description: {
+                Text(error + " Allow it in System Settings › Privacy & Security › Files and Folders.")
+            } actions: {
+                Button("Open System Settings") { FolderAccess.openPrivacySettings() }
+                Button("Try Again") { model.refreshAccess(thenReload: true) }
+            }
+        } else if let error = model.folderError {
+            ContentUnavailableView {
+                Label("Couldn’t read folder", systemImage: "exclamationmark.triangle")
+            } description: { Text(error) } actions: { Button("Try Again") { model.reload() } }
+        } else if let error = model.searchError {
             ContentUnavailableView {
                 Label("Search unavailable", systemImage: "exclamationmark.triangle")
             } description: { Text(error) } actions: { Button("Retry") { model.reload() } }
@@ -116,7 +129,13 @@ struct FileTableView: View {
         } else if model.isSearching {
             ContentUnavailableView.search(text: model.searchText)
         } else {
-            ContentUnavailableView("No files", systemImage: "tray")
+            ContentUnavailableView {
+                Label(model.currentRecents != nil ? "No recent files" : "Empty folder", systemImage: "tray")
+            } description: {
+                if model.currentRecents != nil {
+                    Text("Nothing matched \(model.filters.timeRange.title.lowercased()). Try a longer time range.")
+                }
+            }
         }
     }
 }

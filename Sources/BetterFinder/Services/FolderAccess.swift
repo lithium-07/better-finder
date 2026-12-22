@@ -1,0 +1,61 @@
+import AppKit
+import Foundation
+
+/// Whether BetterFinder may read a folder. macOS guards Desktop, Documents and Downloads
+/// (and removable or network volumes) per app; reading one for the first time shows the
+/// system consent prompt.
+enum AccessState: String, Sendable {
+    /// Not checked yet: checking may show the macOS prompt, so we wait for the user to opt in.
+    case unknown
+    case granted
+    case denied
+    case missing
+
+    var title: String {
+        switch self {
+        case .unknown: "Not requested"
+        case .granted: "Allowed"
+        case .denied: "Not allowed"
+        case .missing: "Not found"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .unknown: "questionmark.circle"
+        case .granted: "checkmark.circle.fill"
+        case .denied: "lock.fill"
+        case .missing: "minus.circle"
+        }
+    }
+}
+
+enum FolderAccess {
+    /// Reads the folder's listing. May show the macOS consent prompt; call off the main thread.
+    static func check(_ url: URL) -> AccessState {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return .missing
+        }
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            return .granted
+        } catch {
+            return .denied
+        }
+    }
+
+    static func isPermissionError(_ error: Error) -> Bool {
+        let e = error as NSError
+        if e.domain == NSCocoaErrorDomain && e.code == NSFileReadNoPermissionError { return true }
+        if e.domain == NSPOSIXErrorDomain && (e.code == Int(EPERM) || e.code == Int(EACCES)) { return true }
+        if let underlying = e.userInfo[NSUnderlyingErrorKey] as? Error { return isPermissionError(underlying) }
+        return false
+    }
+
+    static func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}

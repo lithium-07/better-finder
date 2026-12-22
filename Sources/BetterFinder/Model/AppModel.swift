@@ -74,6 +74,22 @@ final class AppModel {
     }
     var diagnostics = LoadDiagnostics()
     var filtering = false
+    /// Spotlight has results and is converting them (shown as "Reading N results…").
+    var collecting = false
+    var updating: Bool { isLoading || collecting || filtering }
+    var liveRecents: Bool { currentRecents != nil && !usesSpotlightSearch && searchError == nil }
+
+    // MARK: Folder access
+
+    var access: [URL: AccessState] = [:]
+    var accessOnboarded = UserDefaults.standard.bool(forKey: "accessOnboarded")
+    var showAccessOnboarding = false
+    /// Set when the current folder could not be read; permission problems get an access view.
+    var folderError: String?
+    var folderAccessDenied = false
+    @ObservationIgnored var spotlightItems: [FileItem] = []
+    @ObservationIgnored var downloadItems: [FileItem] = []
+    @ObservationIgnored var downloadsWatcher: FolderWatcher?
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
     var loadingMessage = ""
@@ -124,7 +140,9 @@ final class AppModel {
             filters = FilterSettings()
         }
         favorites = (UserDefaults.standard.stringArray(forKey: "favorites") ?? []).map { URL(fileURLWithPath: $0) }
+        showAccessOnboarding = !accessOnboarded
         reload()
+        refreshAccess()
     }
 
     // MARK: Derived state

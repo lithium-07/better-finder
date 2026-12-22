@@ -2,7 +2,7 @@ import AppKit
 import BetterFinderCore
 import SwiftUI
 
-struct SettingsView: View {
+struct FilterSettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -53,6 +53,15 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 460)
+    }
+}
+
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            FilterSettingsView().tabItem { Label("Filters", systemImage: "line.3.horizontal.decrease.circle") }
+            FolderAccessSettings().tabItem { Label("Folder Access", systemImage: "lock.shield") }
+        }
+        .frame(width: 540, height: 480)
     }
 }

@@ -9,7 +9,11 @@ struct StatusBar: View {
                 Text("Loading…").foregroundStyle(.secondary)
             }
             if model.transferring { ProgressView().controlSize(.small) }
-            if !model.isLoading, let date = model.lastRefresh {
+            if model.liveRecents && !model.updating && model.lastRefresh != nil {
+                Label("Live", systemImage: "bolt.horizontal.circle")
+                    .help("Listening for Spotlight updates. New results appear automatically.")
+            }
+            if !model.updating, let date = model.lastRefresh {
                 Text("Updated " + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
             }
             if let error = model.hotkeyError { Text(error) }

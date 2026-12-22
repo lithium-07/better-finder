@@ -14,6 +14,7 @@ struct ContentView: View {
                 WorkspaceBar()
                 FilterBar()
                 Divider()
+                ViewNotices()
                 FileTableView()
                 Divider()
                 StatusBar()
@@ -28,6 +29,7 @@ struct ContentView: View {
             }
         }
         .inspector(isPresented: $model.inspectorVisible) { FileInspector().inspectorColumnWidth(min: 250, ideal: 310, max: 450) }
+        .sheet(isPresented: $model.showAccessOnboarding) { AccessOnboardingSheet().environment(model) }
         .quickLookPreview($model.previewURL, in: model.selectedURLs)
         .alert("Rename", isPresented: Binding(
             get: { model.renameTarget != nil },
@@ -45,6 +47,39 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.alertMessage ?? "")
+        }
+    }
+}
+
+/// Slim banners above the table: background updates and locations hidden for lack of access.
+struct ViewNotices: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.updating && !model.rows.isEmpty {
+            notice {
+                ProgressView().controlSize(.small)
+                Text(model.loadingMessage).foregroundStyle(.secondary)
+            }
+        }
+        if model.currentFolder == nil, !model.deniedLocations.isEmpty {
+            notice {
+                Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("Files in \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()) are hidden: BetterFinder isn’t allowed to read them.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Open System Settings") { FolderAccess.openPrivacySettings() }
+                Button("Check Again") { model.refreshAccess(thenReload: true) }
+            }
+        }
+    }
+
+    private func notice<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) { content(); Spacer(minLength: 0) }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+            Divider()
         }
     }
 }
