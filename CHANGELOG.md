@@ -6,7 +6,7 @@ All notable changes to BetterFinder. The v0.x milestones in [ROADMAP.md](ROADMAP
 
 ## [1.0.0-beta.1] - 2026-12-22
 
-The first published version: a signed, notarized beta of BetterFinder 1.0 for Apple silicon Macs on macOS 14 or later. Install it with `brew install --cask lithium-07/tap/betterfinder@beta` or from the DMG below. It collects the work of the internal v0.3–v0.9 milestones.
+The first published version: a signed, notarized beta of BetterFinder 1.0 for Apple silicon Macs on macOS 14 or later. Install it with Homebrew (`brew tap lithium-07/tap`, `brew trust --cask lithium-07/tap/betterfinder@beta`, then `brew install --cask lithium-07/tap/betterfinder@beta`) or from the DMG below. It collects the work of the internal v0.3–v0.9 milestones.
 
 ### v0.8–v0.9 — Compatibility, recovery and release preparation
 - Added: a Volumes section in the sidebar for external drives, disk images and network shares.
