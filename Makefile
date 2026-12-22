@@ -38,10 +38,12 @@ dmg:
 run-app:
 	@BF_RELAUNCHING=1 ./scripts/build-app.sh
 	@# A copy still running from build/ is stale: quit it so the fresh build launches.
-	@if pgrep -f "$(CURDIR)/build/BetterFinder.app/Contents/MacOS/BetterFinder" > /dev/null; then \
+	@# Each quit reaches one copy, so repeat until none runs from build/ (there can be several).
+	@for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do \
+		pgrep -f "$(CURDIR)/build/BetterFinder.app/Contents/MacOS/BetterFinder" > /dev/null || break; \
 		osascript -e 'tell application id "com.betterfinder.app" to quit' > /dev/null 2>&1 || true; \
-		for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$(CURDIR)/build/BetterFinder.app/Contents/MacOS/BetterFinder" > /dev/null || break; sleep 0.5; done; \
-	fi
+		sleep 0.5; \
+	done
 	@open build/BetterFinder.app
 
 check-install-path:

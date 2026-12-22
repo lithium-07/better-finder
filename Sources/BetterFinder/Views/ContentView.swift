@@ -85,6 +85,14 @@ struct ViewNotices: View {
                 Spacer()
                 Button("Relaunch") { FolderAccess.relaunch() }
             }
+        } else if model.currentFolder == nil, !model.deniedLocations.isEmpty, FolderAccess.startedFromShell {
+            notice {
+                Image(systemName: "terminal").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("BetterFinder was started from Terminal, so macOS applies Terminal’s folder permissions and hides \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()). Open BetterFinder from Finder or with `make run-app` instead.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
         } else if model.currentFolder == nil, !model.deniedLocations.isEmpty {
             notice {
                 Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)

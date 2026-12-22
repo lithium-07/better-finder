@@ -6,11 +6,28 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
+    /// The browser window (not Settings or Diagnostics) is frontmost.
+    @MainActor static var mainWindowIsKey: Bool {
+        NSApp.keyWindow?.frameAutosaveName == BetterFinderApp.mainWindowAutosaveName
+    }
+
     var body: some Commands {
+        // Like Finder and Safari: ⌘W closes the current tab (or the window when it has one tab), and
+        // ⌘⇧W closes the window. ⌘⌥W stays free for the system's Close All.
+        CommandGroup(replacing: .saveItem) {
+            Button(model.tabs.count > 1 && Self.mainWindowIsKey ? "Close Tab" : "Close") {
+                if model.tabs.count > 1 && Self.mainWindowIsKey {
+                    model.closeTab()
+                } else {
+                    NSApp.keyWindow?.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w")
+            Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
+        }
         CommandGroup(after: .newItem) {
             Button("New Tab") { model.newTab() }.keyboardShortcut("t")
-            Button("Close Current Tab") { model.closeTab() }.keyboardShortcut("w", modifiers: [.command, .option])
-                .disabled(model.tabs.count < 2)
             Button("Save Search") { model.saveSearch() }.keyboardShortcut("s").disabled(!model.isSearching)
             Button("Toggle Inspector") { model.inspectorVisible.toggle() }.keyboardShortcut("i")
             Button("Refresh") { model.reload(preservingRows: true) }.keyboardShortcut("r", modifiers: [.command, .shift])

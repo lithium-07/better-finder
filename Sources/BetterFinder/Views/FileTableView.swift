@@ -119,6 +119,14 @@ struct FileTableView: View {
             } actions: {
                 Button("Relaunch") { FolderAccess.relaunch() }
             }
+        } else if model.folderAccessDenied, FolderAccess.startedFromShell {
+            ContentUnavailableView {
+                Label("Started from Terminal", systemImage: "terminal")
+            } description: {
+                Text("macOS applies Terminal’s folder permissions to BetterFinder when Terminal starts it. Relaunch it the usual way to use its own.")
+            } actions: {
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
         } else if model.folderAccessDenied, let error = model.folderError {
             ContentUnavailableView {
                 Label("No access", systemImage: "lock.fill")

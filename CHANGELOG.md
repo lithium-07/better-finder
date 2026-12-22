@@ -9,6 +9,8 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 - Added: searching a folder on another drive also walks it directly, so drives Spotlight doesn't index still return results.
 - Added: VoiceOver labels for file rows and group rows.
 - Added: docs/compatibility.md with the test matrix, storage-provider behavior and recovery steps.
+- Changed: ⌘W closes the current tab (or the window when it has one tab) and ⌘⇧W closes the window, as in Finder and Safari. Close Current Tab used ⌘⌥W, which the system uses for Close All.
+- Fixed: when started from Terminal, BetterFinder gets Terminal's folder permissions; it now says so and offers Relaunch instead of blaming its own settings.
 - Fixed: after a rebuild or reinstall while BetterFinder was open, macOS silently blocked its folder access and the app blamed the privacy settings. It now detects this and offers **Relaunch**; `make run-app` relaunches a running copy and `make app` warns about one.
 - Improved: memory use on a 66k-item Recents view is down from 162 MB to about 130 MB, filtering is faster (0.13 s → 0.10 s), and files that apps rewrite in hidden folders no longer make the window re-filter every few seconds (CPU in front ~5% → under 1%).
 - Added: the MIT License. The app's About panel shows the copyright, and the disk image includes LICENSE.txt.

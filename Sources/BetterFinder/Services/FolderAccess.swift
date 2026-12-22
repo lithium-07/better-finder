@@ -55,6 +55,11 @@ enum FolderAccess {
         return SecCodeCheckValidity(code, [], nil) != errSecSuccess
     }
 
+    /// True when a shell started this process (e.g. running the executable in Terminal). macOS then
+    /// applies the terminal's folder permissions, not BetterFinder's, so access can be denied even
+    /// though BetterFinder is allowed. Apps opened from Finder, the Dock or `open` are children of launchd.
+    static let startedFromShell = getppid() != 1
+
     /// Starts a fresh copy of the app from disk and quits this one.
     @MainActor static func relaunch() {
         let configuration = NSWorkspace.OpenConfiguration()

@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct BetterFinderApp: App {
+    static let mainWindowAutosaveName = "BetterFinderMainWindow"
     // The model lives on the delegate rather than in `@State`: SwiftUI's macro plugin ships
     // only with full Xcode, and this project builds with the Command Line Tools alone.
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -17,7 +18,7 @@ struct BetterFinderApp: App {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 860, minHeight: 480)
-                .background(WindowFrameAutosave(name: "BetterFinderMainWindow"))
+                .background(WindowFrameAutosave(name: Self.mainWindowAutosaveName))
         }
         .commands { AppCommands(model: model) }
 

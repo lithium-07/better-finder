@@ -16,7 +16,9 @@
 | ⌘↑ | Enclosing folder |
 | ⌘R | Show the selected file in its folder |
 | ⌥⌘R | Reveal in Finder |
-| ⌘T / ⌥⌘W | New tab / close tab |
+| ⌘T | New tab |
+| ⌘W | Close the current tab (the window, when it has one tab) |
+| ⇧⌘W | Close the window |
 | ⇧⌘R | Refresh the current view (keeps rows on screen) |
 
 ## Files
