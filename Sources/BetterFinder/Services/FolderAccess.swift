@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Security
 
 /// Whether BetterFinder may read a folder. macOS guards Desktop, Documents and Downloads
 /// (and removable or network volumes) per app; reading one for the first time shows the
@@ -42,6 +43,25 @@ enum FolderAccess {
             return .granted
         } catch {
             return .denied
+        }
+    }
+
+    /// True when this app's files were replaced after it launched, as a rebuild does. macOS then
+    /// refuses the running copy's folder access without asking, even if System Settings shows it
+    /// as allowed; only a relaunch fixes it.
+    static func replacedSinceLaunch() -> Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        return SecCodeCheckValidity(code, [], nil) != errSecSuccess
+    }
+
+    /// Starts a fresh copy of the app from disk and quits this one.
+    @MainActor static func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
+            guard error == nil else { return }
+            Task { @MainActor in NSApp.terminate(nil) }
         }
     }
 

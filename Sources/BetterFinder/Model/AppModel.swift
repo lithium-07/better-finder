@@ -93,6 +93,8 @@ final class AppModel {
     // MARK: Folder access
 
     var access: [URL: AccessState] = [:]
+    /// The app was rebuilt or replaced while running, so macOS blocks its folder access until relaunch.
+    var replacedSinceLaunch = false
     /// Set when the current folder could not be read; permission problems get an access view.
     var folderError: String?
     var folderAccessDenied = false

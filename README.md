@@ -44,7 +44,7 @@ BetterFinder reads file names, dates and Spotlight metadata on your Mac. It make
 
 | Problem | What to do |
 | --- | --- |
-| "Files in Downloads… are hidden" banner | Allow BetterFinder under **System Settings › Privacy & Security › Files and Folders**. If it already shows as allowed, turn it off and on, then click **Check Again** in Settings › Folder Access. Builds from before 0.3.0 need a one-time `tccutil reset SystemPolicyDownloadsFolder com.betterfinder.app` (repeat for `SystemPolicyDocumentsFolder` and `SystemPolicyDesktopFolder`). |
+| "Files in Downloads… are hidden" banner | If you rebuilt or reinstalled BetterFinder while it was open, quit and reopen it first: macOS blocks a running copy whose files changed (the app offers **Relaunch** when it detects this; `make run-app` relaunches for you). Otherwise, allow BetterFinder under **System Settings › Privacy & Security › Files and Folders**. If it already shows as allowed, turn it off and on, then click **Check Again** in Settings › Folder Access. Builds from before 0.3.0 need a one-time `tccutil reset SystemPolicyDownloadsFolder com.betterfinder.app` (repeat for `SystemPolicyDocumentsFolder` and `SystemPolicyDesktopFolder`). |
 | A file you expect is missing from Recents | Check the status bar's "hidden by filters" count and click **Show** to peek. Then open **Help › Recents Diagnostics**, which shows at which stage files were dropped. |
 | Nothing appears at all | Spotlight may be off or still indexing: run `mdutil -s /`. Folders excluded under **Spotlight › Search Privacy** are invisible to BetterFinder. |
 | The ⌃⌥⌘F shortcut doesn't work | Another app is probably using it. Choose another one in Settings › General. |

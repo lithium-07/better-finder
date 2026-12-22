@@ -111,7 +111,15 @@ struct FileTableView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if model.folderAccessDenied, let error = model.folderError {
+        if model.folderAccessDenied, model.replacedSinceLaunch {
+            ContentUnavailableView {
+                Label("Relaunch BetterFinder", systemImage: "arrow.clockwise.circle")
+            } description: {
+                Text("BetterFinder was updated while open, so macOS is blocking its access to this folder until it relaunches.")
+            } actions: {
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.folderAccessDenied, let error = model.folderError {
             ContentUnavailableView {
                 Label("No access", systemImage: "lock.fill")
             } description: {

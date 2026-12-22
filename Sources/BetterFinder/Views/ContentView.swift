@@ -77,7 +77,15 @@ struct ViewNotices: View {
                 Text(note).foregroundStyle(.secondary)
             }
         }
-        if model.currentFolder == nil, !model.deniedLocations.isEmpty {
+        if model.currentFolder == nil, !model.deniedLocations.isEmpty, model.replacedSinceLaunch {
+            notice {
+                Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Text("BetterFinder was updated while open, so macOS is blocking its access to \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()). Relaunch to restore it.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Relaunch") { FolderAccess.relaunch() }
+            }
+        } else if model.currentFolder == nil, !model.deniedLocations.isEmpty {
             notice {
                 Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Files in \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()) are hidden: BetterFinder isn’t allowed to read them.")

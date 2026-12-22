@@ -133,6 +133,12 @@ extension AppModel {
         let sequence = loadSequence
         Task.detached(priority: .userInitiated) {
             let result = Result { try FolderLoader.load(folder) }
+            let replaced: Bool
+            if case .failure(let error) = result, FolderAccess.isPermissionError(error) {
+                replaced = FolderAccess.replacedSinceLaunch()
+            } else {
+                replaced = false
+            }
             await MainActor.run {
                 guard self.generation == gen, self.loadSequence == sequence else { return }
                 switch result {
@@ -146,6 +152,7 @@ extension AppModel {
                     self.isLoading = false
                     self.rows = []
                     self.folderAccessDenied = FolderAccess.isPermissionError(error)
+                    if replaced { self.replacedSinceLaunch = true }
                     self.folderError = self.folderAccessDenied
                         ? "BetterFinder isn’t allowed to read “\(self.displayName(for: folder))”."
                         : "Couldn’t open “\(folder.lastPathComponent)”: \(error.localizedDescription)"

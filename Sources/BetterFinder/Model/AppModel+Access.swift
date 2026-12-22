@@ -24,9 +24,11 @@ extension AppModel {
             var checked: [URL: AccessState] = [:]
             for url in locations { checked[url.standardizedFileURL] = FolderAccess.check(url) }
             let states = checked
+            let replaced = states.values.contains(.denied) && FolderAccess.replacedSinceLaunch()
             await MainActor.run {
                 let changed = states != self.access
                 self.access = states
+                self.replacedSinceLaunch = replaced
                 if changed || thenReload { self.reload(preservingRows: true) }
             }
         }

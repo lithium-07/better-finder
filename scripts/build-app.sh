@@ -52,3 +52,7 @@ PLIST
 # signed with a Developer ID instead (ROADMAP v0.7).
 codesign --force --sign - --requirements '=designated => identifier "com.betterfinder.app"' "$APP" >/dev/null
 echo "Built $APP ($VERSION, build $BUILD, $COMMIT)"
+# Replacing a running app's files makes macOS block that copy's folder access until it relaunches.
+if [ -z "${BF_RELAUNCHING:-}" ] && pgrep -f "$PWD/$APP/Contents/MacOS/BetterFinder" > /dev/null; then
+    echo "Note: BetterFinder is running from $APP. Relaunch it (make run-app): until then macOS blocks its access to Downloads, Documents and Desktop." >&2
+fi
