@@ -20,3 +20,18 @@ import Testing
         #expect(SortPreference.folderDefault == SortPreference(key: .name, ascending: true))
     }
 }
+
+@Suite struct TitleLabelTests {
+    @Test func sameTitlesGetTheirContext() {
+        let labels = DisplayLabels.disambiguated(titles: [
+            ("src", "app"), ("src", "web"), ("Downloads", "me"), ("report", "Projects"), ("report", "Recents · All Activity"),
+        ])
+        #expect(labels == ["src — app", "src — web", "Downloads", "report — Projects", "report — Recents · All Activity"])
+    }
+
+    @Test func identicalEntriesStayIdentical() {
+        // Two tabs showing the same place look the same: there is nothing to tell apart.
+        #expect(DisplayLabels.disambiguated(titles: [("Edited", ""), ("Edited", "")]) == ["Edited", "Edited"])
+        #expect(DisplayLabels.disambiguated(titles: []).isEmpty)
+    }
+}

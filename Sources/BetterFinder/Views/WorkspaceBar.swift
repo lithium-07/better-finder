@@ -7,8 +7,10 @@ struct WorkspaceBar: View {
             if model.tabs.count > 1 {
                 ScrollView(.horizontal) {
                     HStack {
+                        let labels = model.tabLabels
                         ForEach(model.tabs.indices, id: \.self) { i in
-                            Button(i == model.activeTab ? model.title : model.tabs[i].title) { model.switchTab(i) }
+                            Button(labels[i]) { model.switchTab(i) }
+                                .help(model.tabDetail(i))
                                 .buttonStyle(.bordered)
                                 .tint(i == model.activeTab ? Color.accentColor : Color.secondary)
                         }

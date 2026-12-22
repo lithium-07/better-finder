@@ -38,8 +38,12 @@ struct SidebarView: View {
             }
             if !model.saved.isEmpty {
                 Section("Saved Searches") {
+                    let labels = model.savedLabels
                     ForEach(model.saved) { search in
-                        Button(search.text) { model.restore(search) }.buttonStyle(.plain)
+                        let missing = search.folderMissing
+                        Button(labels[search.id] ?? search.text) { model.restore(search) }.buttonStyle(.plain)
+                            .foregroundStyle(missing ? .secondary : .primary)
+                            .help(missing ? "Folder missing: \(search.detail)" : search.detail)
                             .contextMenu { Button("Remove") { model.saved.removeAll { $0.id == search.id } } }
                     }
                 }

@@ -20,6 +20,16 @@ public struct SortPreference: Codable, Equatable, Sendable {
 }
 
 public enum DisplayLabels {
+    /// Titles, with their context added where two entries share a title ("src — app", "src — web").
+    /// Entries that share both keep the same label: they show the same thing.
+    public static func disambiguated(titles entries: [(title: String, context: String)]) -> [String] {
+        var counts: [String: Int] = [:]
+        for entry in entries { counts[entry.title, default: 0] += 1 }
+        return entries.map { entry in
+            (counts[entry.title] ?? 0) > 1 && !entry.context.isEmpty ? "\(entry.title) — \(entry.context)" : entry.title
+        }
+    }
+
     /// File names, with the enclosing folder added where two entries share a name.
     public static func disambiguated(_ urls: [URL]) -> [URL: String] {
         var counts: [String: Int] = [:]

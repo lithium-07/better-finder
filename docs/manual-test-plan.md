@@ -28,9 +28,11 @@ Use disposable files.
 - [ ] Two files with the same name in different folders, both pinned. The pins show their folders.
 - [ ] Move a pinned file in Finder. The pin dims and explains when clicked.
 - [ ] Tabs: open three tabs in different views and switch between them. Each keeps its location, search and back history.
+- [ ] Tabs for two folders with the same name (e.g. two `src` folders): the tab titles add the parent folder, and hovering shows the full path. ⌘W closes the current tab; with one tab left, ⌘W closes the window; ⇧⌘W closes the window.
 - [ ] Saved searches: save `kind:pdf in:downloads`, restore it from another view; it has the same scope and filters.
+- [ ] Save the same search text in two folders: the sidebar adds each folder's name. Move one folder in Finder: its saved search dims, and clicking it explains instead of opening an error.
 - [ ] Breadcrumbs: click each part of a deep folder path.
-- [ ] Inspector (⌘I) and Quick Look (Space) on a file, a folder and a group row.
+- [ ] Inspector (⌘I) and Quick Look (Space) on a file, a folder and a group row. With several rows selected, the inspector shows the count, total size and Reveal in Finder.
 
 ## 4. Keyboard-only and appearance
 

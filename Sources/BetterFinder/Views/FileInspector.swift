@@ -3,7 +3,17 @@ import SwiftUI
 struct FileInspector: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        if let row = model.rows.first(where: { model.selectedIDs.contains($0.id) }) {
+        let selected = model.rows.filter { model.selectedIDs.contains($0.id) }
+        if selected.count > 1 {
+            Form {
+                Section("\(selected.count) items selected") {
+                    LabeledContent("Total size", value: ByteCountFormatter.string(
+                        fromByteCount: selected.compactMap(\.item.size).reduce(0, +), countStyle: .file))
+                    LabeledContent("Folders", value: selected.filter(\.item.isDirectory).count.formatted())
+                }
+                Button("Reveal in Finder") { model.revealInFinder(selected.map(\.id)) }
+            }.formStyle(.grouped)
+        } else if let row = selected.first {
             Form {
                 Section("File") {
                     Text(row.name).font(.headline)

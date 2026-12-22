@@ -27,7 +27,10 @@ struct FilterBar: View {
                     ForEach(TimeRange.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
-                .fixedSize()
+                // An explicit width: `.fixedSize()` sometimes measured the menu before its title was
+                // set and squeezed it to "L". 130 pt fits "Last 90 days" at the default text size.
+                .frame(width: 130)
+                .layoutPriority(1)
             }
 
             Menu {
@@ -57,6 +60,7 @@ struct FilterBar: View {
                       ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
             .fixedSize()
+            .layoutPriority(1)
             .help("Choose which kinds of noise to hide")
         }
         .padding(.vertical, 6)
