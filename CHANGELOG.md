@@ -4,6 +4,17 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 
 ## [Unreleased]
 
+## [0.6.0] — not yet tagged
+
+First external beta. Covers the v0.3–v0.6 milestones; tag it once the manual exit checks in ROADMAP.md pass.
+
+### v0.6 — First GitHub beta
+- Fixed: folder access stopped working after each rebuild even though System Settings showed it as allowed.
+- Changed: no first-run access sheet. Access is checked quietly, and BetterFinder only speaks up when a folder is actually refused.
+- Changed: `make install` installs the native app; the Python prototype's commands moved to `make legacy-*`.
+- Added: Help › Add a Sample Download, a quick way to see an unopened download appear in Recents.
+- Added: README quick start and troubleshooting, PRIVACY, SECURITY and CONTRIBUTING guides, issue templates, and a tagged-release workflow.
+
 ### v0.5 — Safe everyday file management
 - Added: progress and Cancel for copies, moves and trashing, with a summary of any items that failed.
 - Added: Edit › Undo (⌘Z) for move, rename, trash, copy, duplicate and new folder.

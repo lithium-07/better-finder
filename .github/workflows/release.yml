@@ -1,0 +1,36 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches VERSION
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(tr -d '[:space:]' < VERSION)"
+          [ "$tag" = "$version" ] || { echo "Tag v$tag does not match VERSION $version"; exit 1; }
+      - run: make test
+      - run: make app
+      - name: Build identity is embedded
+        run: |
+          plist=build/BetterFinder.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "$(tr -d '[:space:]' < VERSION)"
+          test "$(/usr/libexec/PlistBuddy -c 'Print BFCommit' "$plist")" = "$(git rev-parse --short HEAD)"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist"
+      - name: Release notes
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+      # Source-only until signed, notarized builds exist (ROADMAP v0.7). 0.x versions are prereleases.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --title "BetterFinder $GITHUB_REF_NAME" --notes-file notes.md)
+          case "$GITHUB_REF_NAME" in v0.*|*-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
