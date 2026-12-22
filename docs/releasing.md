@@ -58,7 +58,7 @@ Then launch the app, allow folder access, and run Help › Add a Sample Download
 
 ## Homebrew
 
-The cask lives in a tap repository, `lithium-07/homebrew-tap`, which needs to be created once. After a signed release:
+The cask lives in the tap repository [`lithium-07/homebrew-tap`](https://github.com/lithium-07/homebrew-tap), cloned next to this one. After a signed release:
 
 ```
 scripts/update-cask.sh --download     # sets version and sha256 from the published checksum

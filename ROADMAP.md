@@ -70,7 +70,7 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 - [x] Set up maintainer-controlled Developer ID signing, hardened runtime, notarization and stapling. Keep credentials in protected release automation, inaccessible to pull requests. *Done: the maintainer's Developer ID certificate and notary key are in the `release` environment (limited to `v*` tags); a locally built DMG was signed, notarized (status Accepted), stapled and accepted by Gatekeeper as Notarized Developer ID. The CI job runs for the first time on the next release tag.*
 - [ ] Package a versioned DMG, publish SHA-256 checksums and release notes, and verify the downloaded artifact on a clean Mac. *Prepared: `make dmg` builds a versioned DMG with a SHA-256 file (verified locally, unsigned); release notes come from CHANGELOG. Clean-Mac verification of a downloaded release is still to do.*
-- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies. *Prepared: Casks/betterfinder.rb and `scripts/update-cask.sh`; update, rollback and dev/installed copies documented. Needs the `homebrew-tap` repository.*
+- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies. *Prepared: Casks/betterfinder.rb and `scripts/update-cask.sh`; update, rollback and dev/installed copies documented. The `lithium-07/homebrew-tap` repository exists (README only); the cask is published there with the first signed release.*
 
 **Exit check.** Verify signature, notarization, Gatekeeper launch, direct installation, Homebrew upgrade and removal. An upgrade preserves settings and handles any renewed permission prompts clearly.
 
