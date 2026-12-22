@@ -106,7 +106,11 @@ final class AppModel {
     var loadingMessage = ""
     var lastRefresh: Date?
     var searchError: String?
-    var transferring = false
+    /// The file operation in progress, if any (one at a time).
+    var operation: OperationProgress?
+    var transferring: Bool { operation != nil }
+    /// A destructive operation waiting for the user to confirm.
+    var confirmation: PendingConfirmation?
     var inspectorVisible = false
     @ObservationIgnored var timeoutTask: Task<Void, Never>?
     var loadSequence = 0

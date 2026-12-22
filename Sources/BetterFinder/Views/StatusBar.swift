@@ -8,7 +8,13 @@ struct StatusBar: View {
             if model.isLoading {
                 Text("Loading…").foregroundStyle(.secondary)
             }
-            if model.transferring { ProgressView().controlSize(.small) }
+            if let operation = model.operation {
+                ProgressView(value: Double(operation.completed), total: Double(max(operation.total, 1)))
+                    .frame(width: 80)
+                Text(operation.label).lineLimit(1).truncationMode(.middle)
+                Button("Cancel") { model.cancelOperation() }
+                    .help("Stops after the current item. Nothing is left half-copied.")
+            }
             if model.liveRecents && !model.updating && model.lastRefresh != nil {
                 Label("Live", systemImage: "bolt.horizontal.circle")
                     .help("Listening for Spotlight updates. New results appear automatically.")

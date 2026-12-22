@@ -29,6 +29,15 @@ struct ContentView: View {
             }
         }
         .inspector(isPresented: $model.inspectorVisible) { FileInspector().inspectorColumnWidth(min: 250, ideal: 310, max: 450) }
+        .confirmationDialog(model.confirmation?.title ?? "", isPresented: Binding(
+            get: { model.confirmation != nil },
+            set: { if !$0 { model.confirmation = nil } }
+        ), presenting: model.confirmation) { pending in
+            Button(pending.actionTitle, role: .destructive) { pending.action() }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text(pending.message)
+        }
         .sheet(isPresented: $model.showAccessOnboarding) { AccessOnboardingSheet().environment(model) }
         .quickLookPreview($model.previewURL, in: model.selectedURLs)
         .alert("Rename", isPresented: Binding(

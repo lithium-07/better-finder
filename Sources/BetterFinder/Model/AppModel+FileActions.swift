@@ -59,41 +59,42 @@ extension AppModel {
             alertMessage = "Names can’t contain “/”."
             return
         }
-        let destination = target.deletingLastPathComponent().appendingPathComponent(newName)
-        perform("rename") {
-            try FileManager.default.moveItem(at: target, to: destination)
-            self.pendingSelection = destination.standardizedFileURL
-        }
+        let report = FileOperationEngine().rename(target, to: newName)
+        finish(report, kind: .rename, undoManager: currentUndoManager)
+        if let destination = report.done.first?.destination { pendingSelection = destination.standardizedFileURL }
     }
+
+    /// Trashing more than this many items asks first.
+    static let confirmTrashAbove = 10
 
     func trash(_ urls: [URL]) {
         guard canAct(urls) else { return }
-        background("move to Trash") {
-            for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+        if urls.count > Self.confirmTrashAbove {
+            confirmation = PendingConfirmation(
+                title: "Move \(urls.count) items to the Trash?",
+                message: "You can put them back with Edit › Undo or from the Trash.",
+                actionTitle: "Move to Trash") { [weak self] in self?.runOperation(.trash, urls, to: nil) }
+            return
         }
+        runOperation(.trash, urls, to: nil)
     }
 
     func trashSelection() { trash(selectedURLs) }
 
     func duplicate(_ urls: [URL]) {
         guard canAct(urls) else { return }
-        background("duplicate") {
-            for url in urls {
-                let copy = FileNaming.unique(url.lastPathComponent, in: url.deletingLastPathComponent(), suffix: " copy")
-                try FileManager.default.copyItem(at: url, to: copy)
-            }
-        }
+        runOperation(.duplicate, urls, to: nil)
     }
 
     func newFolder() {
         guard !transferring, let folder = currentFolder else { return }
-        let url = FileNaming.unique("untitled folder", in: folder)
-        perform("create a folder") {
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            self.pendingSelection = url.standardizedFileURL
+        let report = FileOperationEngine().run(.newFolder, [folder], to: nil)
+        finish(report, kind: .newFolder, undoManager: currentUndoManager)
+        if let url = report.done.first?.destination {
+            pendingSelection = url.standardizedFileURL
             // The new directory is not in the asynchronous folder snapshot yet.
-            self.renameTarget = url
-            self.renameText = url.lastPathComponent
+            renameTarget = url
+            renameText = url.lastPathComponent
         }
     }
 
@@ -102,17 +103,7 @@ extension AppModel {
         guard !urls.isEmpty, urls.allSatisfy({ $0.isFileURL && !isGroup($0) }) else { return }
         let items = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL || copy }
         guard !items.isEmpty else { return }
-        background(copy ? "copy" : "move") {
-            for url in items {
-                if folder.isInside(url) { throw CocoaError(.fileWriteInvalidFileName) }
-                let destination = FileNaming.unique(url.lastPathComponent, in: folder)
-                if copy {
-                    try FileManager.default.copyItem(at: url, to: destination)
-                } else {
-                    try FileManager.default.moveItem(at: url, to: destination)
-                }
-            }
-        }
+        runOperation(copy ? .copy : .move, items, to: folder)
     }
 
     /// Drag-and-drop: hold Option to copy instead of move.
@@ -142,6 +133,85 @@ extension AppModel {
         transfer(urls, to: folder, copy: true)
     }
 
+    // MARK: Running operations
+
+    var currentUndoManager: UndoManager? {
+        NSApp.keyWindow?.undoManager ?? NSApp.mainWindow?.undoManager
+    }
+
+    /// Checks, runs in the background with progress and cancellation, then reports and registers undo.
+    func runOperation(_ kind: FileOperationKind, _ urls: [URL], to destination: URL?) {
+        guard !transferring, !urls.isEmpty else { return }
+        let engine = FileOperationEngine()
+        // Revalidate: the selection may be stale (files moved or deleted since the list loaded).
+        if let issue = engine.preflight(kind, urls, to: destination) {
+            alertMessage = issue.message
+            if case .sourcesMissing = issue { reload(preservingRows: true) }
+            return
+        }
+        let progress = OperationProgress(kind: kind, total: urls.count)
+        operation = progress
+        let token = progress.token
+        let undoManager = currentUndoManager
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                engine.run(kind, urls, to: destination, cancel: token) { completed, total, current in
+                    Task { @MainActor in
+                        self.operation?.completed = completed
+                        self.operation?.total = total
+                        self.operation?.current = current
+                    }
+                }
+            }.value
+            operation = nil
+            finish(report, kind: kind, undoManager: undoManager)
+        }
+    }
+
+    func cancelOperation() {
+        operation?.token.cancel()
+    }
+
+    /// Reports failures and cancellations, registers undo, and refreshes the view.
+    func finish(_ report: OperationReport, kind: FileOperationKind, undoManager: UndoManager?) {
+        if let record = report.undo, let undoManager {
+            undoManager.registerUndo(withTarget: self) { model in
+                MainActor.assumeIsolated { model.undo(record) }
+            }
+            undoManager.setActionName(kind.verb)
+        }
+        let failed = report.failed
+        if !failed.isEmpty {
+            let names = failed.prefix(3).map { "“\($0.source.lastPathComponent)”" }.formatted()
+            let more = failed.count > 3 ? " and \(failed.count - 3) more" : ""
+            let reason: String
+            if case .failed(let message) = failed[0].outcome { reason = message } else { reason = "" }
+            alertMessage = "\(kind.verb): \(report.done.count) succeeded, \(failed.count) failed (\(names)\(more)). \(reason)"
+        } else if report.cancelled {
+            alertMessage = "\(kind.verb) cancelled after \(report.done.count) of \(report.results.count) items. "
+                + "Completed items stay where they are; nothing was left half-copied."
+        }
+        refreshAfterChange()
+    }
+
+    func undo(_ record: UndoRecord) {
+        let report = FileOperationEngine().undo(record)
+        let failed = report.failed
+        if !failed.isEmpty {
+            alertMessage = "\(record.title): \(failed.count) item\(failed.count == 1 ? "" : "s") couldn’t be restored "
+                + "because something else is now at the original location or the item is gone."
+        }
+        refreshAfterChange()
+    }
+
+    func refreshAfterChange() {
+        // Spotlight-backed views update on their own; folder views have a watcher, but be prompt.
+        if let folder = currentFolder, !sourceIsSpotlightSearch {
+            loadFolder(folder, gen: generation)
+        } else {
+            reload(preservingRows: true)
+        }
+    }
 
     func isGroup(_ url: URL) -> Bool {
         rows.contains { $0.id == url && $0.groupCount != nil }
@@ -150,28 +220,5 @@ extension AppModel {
     func canAct(_ urls: [URL]) -> Bool {
         !transferring && ResultPolicy.permitsActions(urls, visible: Set(rows.map(\.id)),
             groups: Set(rows.compactMap { $0.groupCount == nil ? nil : $0.id }))
-    }
-
-    func background(_ action: String, _ work: @escaping @Sendable () throws -> Void) {
-        guard !transferring else { return }
-        transferring = true
-        Task {
-            defer { transferring = false }
-            do { try await Task.detached(priority: .userInitiated, operation: work).value }
-            catch { alertMessage = "Couldn’t \(action): \(error.localizedDescription). Some items may already have completed." }
-            reload(preservingRows: true)
-        }
-    }
-
-    func perform(_ action: String, _ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            alertMessage = "Couldn’t \(action): \(error.localizedDescription)"
-        }
-        // Spotlight-backed views update on their own; folder views have a watcher, but be prompt.
-        if currentFolder != nil && !sourceIsSpotlightSearch, let folder = currentFolder {
-            loadFolder(folder, gen: generation)
-        }
     }
 }
