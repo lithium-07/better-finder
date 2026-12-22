@@ -1,7 +1,10 @@
+import AppKit
 import SwiftUI
 
 struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -59,6 +62,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Downloads") { model.selection = .folder(model.home.appendingPathComponent("Downloads")) }
                 .keyboardShortcut("l", modifiers: [.command, .option])
+        }
+    
+        CommandGroup(replacing: .help) {
+            Button("Recents Diagnostics") { openWindow(id: "diagnostics") }
+            Button("Folder Access…") {
+                if model.accessOnboarded { openSettings() } else { model.showAccessOnboarding = true }
+            }
         }
     }
 }

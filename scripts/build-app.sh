@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
 APP="build/BetterFinder.app"
+VERSION="$(tr -d '[:space:]' < VERSION)"
+BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
+COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [ -n "$(git status --porcelain -- Sources Core Package.swift 2>/dev/null)" ]; then COMMIT="$COMMIT-dirty"; fi
 
 swift build -c "$CONFIG" --product BetterFinder
 BIN="$(swift build -c "$CONFIG" --show-bin-path)/BetterFinder"
@@ -23,8 +27,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.betterfinder.app</string>
     <key>CFBundleExecutable</key><string>BetterFinder</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>$BUILD</string>
+    <key>BFCommit</key><string>$COMMIT</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
@@ -38,4 +43,4 @@ PLIST
 
 # Ad-hoc signature so macOS will launch it locally.
 codesign --force --sign - "$APP" >/dev/null
-echo "Built $APP"
+echo "Built $APP ($VERSION, build $BUILD, $COMMIT)"

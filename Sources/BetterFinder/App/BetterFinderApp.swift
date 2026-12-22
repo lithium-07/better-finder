@@ -20,6 +20,11 @@ struct BetterFinderApp: App {
         }
         .commands { AppCommands(model: model) }
 
+        Window("Recents Diagnostics", id: "diagnostics") {
+            DiagnosticsView()
+                .environment(model)
+        }
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -37,6 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !shortcut.register() { model.hotkeyError = "Shortcut unavailable (⌃⌥⌘F)" }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // Notice access granted or revoked in System Settings while we were in the background.
+        model.refreshAccess()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
