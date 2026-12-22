@@ -7,6 +7,7 @@ help:
 	@echo "make run-app  - build and launch the native app"
 	@echo "make test     - run the native app's unit tests"
 	@echo "make install-app - copy BetterFinder.app to ~/Applications"
+	@echo "make fixtures - check Recents against disposable Spotlight fixtures (local only)"
 	@echo "make doctor - run read-only macOS diagnostics"
 	@echo "make system | spotlight | metadata | preferences | dependencies"
 
@@ -45,7 +46,7 @@ install refresh open status uninstall:
 logs:
 	@tail -n 50 "$$HOME/Library/Application Support/BetterFinder/"*.log
 
-.PHONY: app run-app test install-app
+.PHONY: app run-app test install-app fixtures
 app:
 	@./scripts/build-app.sh
 
@@ -63,3 +64,6 @@ install-app: app
 	@rm -rf "$$HOME/Applications/BetterFinder.app"
 	@cp -R build/BetterFinder.app "$$HOME/Applications/"
 	@echo "Installed to ~/Applications/BetterFinder.app"
+
+fixtures:
+	@./scripts/recents-fixtures.sh
