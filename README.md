@@ -2,11 +2,19 @@
 
 A native macOS app for finding your files. It has live Recents, filters that hide code and system clutter, and safe everyday file management. It runs alongside Finder: the Desktop and the Open/Save dialogs in other apps stay Finder's.
 
-**Status: beta (0.x).** See the [roadmap to 1.0](ROADMAP.md), the [changelog](CHANGELOG.md) and the [known limitations](#known-limitations).
+**Status: 1.0 beta.** Signed and notarized, for Apple silicon Macs on macOS 14 or later. See the [changelog](CHANGELOG.md), the [roadmap](ROADMAP.md) and the [known limitations](#known-limitations).
 
 ## Quick start
 
-You need macOS 14 or later and the Swift toolchain. The Command Line Tools are enough; Xcode is not needed. To install the tools, run `xcode-select --install`.
+With [Homebrew](https://brew.sh):
+
+```
+brew install --cask lithium-07/tap/betterfinder@beta
+```
+
+Or download `BetterFinder-<version>.dmg` from the [latest release](https://github.com/lithium-07/better-finder/releases), open it and drag BetterFinder to Applications. Releases are signed with a Developer ID and notarized by Apple.
+
+To build it yourself instead, you need the Command Line Tools (`xcode-select --install`; Xcode is not needed):
 
 ```
 git clone https://github.com/lithium-07/better-finder
@@ -19,7 +27,7 @@ On first launch, macOS asks whether BetterFinder may read Downloads, Documents a
 
 **Try it:** choose **Help › Add a Sample Download**. A never-opened PDF is saved to Downloads and appears at once in **Recents › Downloaded** and **All Activity**. Move it to the Trash with ⌘⌫, then undo with ⌘Z.
 
-To remove BetterFinder, run `make uninstall`, or `make uninstall-all` to also remove its settings and cache. Your files are never touched.
+To remove BetterFinder, run `brew uninstall --cask betterfinder@beta` (add `--zap` to also remove its settings and cache), drag it from Applications to the Trash, or run `make uninstall` for a copy you built. Your files are never touched.
 
 ## What it does
 
