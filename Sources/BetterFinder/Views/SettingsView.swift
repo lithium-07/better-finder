@@ -51,8 +51,26 @@ struct FilterSettingsView: View {
                 Text("Files inside these folders never appear in Recents or search results.")
                     .foregroundStyle(.secondary)
             }
+            CacheSettingsSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+struct CacheSettingsSection: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Section {
+            let _ = model.cacheClears  // re-read the size after clearing
+            LabeledContent("Saved Recents", value: ByteCountFormatter.string(fromByteCount: CacheStore.size, countStyle: .file))
+            Button("Clear Saved Results") { model.clearCache() }
+        } header: {
+            Text("Cache")
+        } footer: {
+            Text("BetterFinder keeps the last rows of each Recents view on this Mac so windows open instantly. "
+                + "They are replaced by live results within seconds and never leave your Mac.")
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

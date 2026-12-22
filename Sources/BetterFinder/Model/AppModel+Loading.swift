@@ -1,18 +1,28 @@
 import AppKit
 import BetterFinderCore
+import os
+
+/// Timing only, never names or paths.
+let performanceLog = Logger(subsystem: "com.betterfinder.app", category: "performance")
 
 extension AppModel {
     // MARK: Loading
 
-    func reload() {
+    /// Restarts the current view's sources. `preservingRows` keeps the visible rows and selection
+    /// until fresh results replace them (refreshes of the same view: ⇧⌘R, access changes, wake).
+    func reload(preservingRows: Bool = false) {
         searchTask?.cancel()
         filterTask?.cancel()
         timeoutTask?.cancel()
-        selectedIDs = []
-        previewURL = nil
-        rows = []
-        hiddenCount = 0
-        truncated = false
+        pendingDataRefilter = false
+        if !preservingRows {
+            selectedIDs = []
+            previewURL = nil
+            rows = []
+            hiddenCount = 0
+            truncated = false
+        }
+        showingCachedRows = false
         lastRefresh = nil
         searchError = nil
         generation += 1
@@ -33,6 +43,8 @@ extension AppModel {
         loadingMessage = "Searching Spotlight…"
         contentQuery = filters.searchContents && isSearching ? query : nil
         sourceIsSpotlightSearch = usesSpotlightSearch
+
+        if !preservingRows { showCachedRows() }
 
         if usesSpotlightSearch || contentQuery != nil {
             let scope = searchScope == .everywhere ? home : (currentFolder ?? home)
@@ -163,11 +175,76 @@ extension AppModel {
     }
 
     /// Merges Spotlight with direct reads and drops files in folders the user has not allowed.
+    /// Bursts of updates are coalesced: while a filtering pass runs, newer data waits for it to
+    /// publish instead of cancelling it, so continuous changes cannot starve the table.
     func combineSources() {
         let merged = SnapshotMerge.merge(spotlight: spotlightItems, supplement: downloadItems)
         rawItems = SnapshotMerge.removing(merged, under: deniedLocations)
         if lastRefresh == nil && !rawItems.isEmpty { lastRefresh = Date() }
-        refilter()
+        if filtering && filterTask != nil {
+            pendingDataRefilter = true
+        } else {
+            refilter()
+        }
+    }
+
+    /// Live queries only matter while someone can see them.
+    func setLiveUpdatesPaused(_ paused: Bool) {
+        spotlight?.setPaused(paused)
+    }
+
+    // MARK: Cache
+
+    var cacheKey: String? {
+        guard let kind = currentRecents, !isSearching, !filters.searchContents else { return nil }
+        return "\(kind.rawValue).\(filters.timeRange.rawValue)"
+    }
+
+    /// Shows the rows saved from the last visit to this Recents view, if any, while live results load.
+    func showCachedRows() {
+        guard let key = cacheKey, let entries = recentsCache.views[key], !entries.isEmpty else { return }
+        let denied = deniedLocations.map { $0.standardizedFileURL.path }
+        let kind = currentRecents
+        rows = entries
+            .filter { entry in !denied.contains { entry.item.isInside(path: $0) } }
+            .map { FileRow(item: $0.item, date: $0.date, home: home, groupCount: $0.groupCount, kindFilter: kind) }
+            .sorted(using: sortOrder)
+        showingCachedRows = !rows.isEmpty
+        diagnostics.cachedRowsAfter = Date().timeIntervalSince(diagnostics.startedAt)
+        noteFirstRows()
+    }
+
+    func storeInCache(_ rows: [FileRow]) {
+        guard let key = cacheKey else { return }
+        recentsCache.views[key] = rows.map { CachedEntry(item: $0.item, date: $0.date, groupCount: $0.groupCount) }
+        cacheSaveTask?.cancel()
+        let snapshot = recentsCache
+        cacheSaveTask = Task.detached(priority: .background) {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            CacheStore.save(snapshot)
+        }
+    }
+
+    func clearCache() {
+        cacheSaveTask?.cancel()
+        recentsCache = RecentsCache()
+        CacheStore.clear()
+        cacheClears += 1
+    }
+
+    func saveCacheNow() {
+        cacheSaveTask?.cancel()
+        CacheStore.save(recentsCache.removing(under: deniedLocations))
+    }
+
+    func noteFirstRows() {
+        guard firstRowsSinceLaunch == nil else { return }
+        firstRowsSinceLaunch = Date().timeIntervalSince(BuildInfo.launchedAt)
+        diagnostics.firstRowsSinceLaunch = firstRowsSinceLaunch
+        let seconds = firstRowsSinceLaunch ?? 0
+        let cached = showingCachedRows
+        performanceLog.notice("first rows \(seconds, format: .fixed(precision: 3)) s after launch (cached: \(cached))")
     }
 
     func refilter() {
@@ -205,7 +282,11 @@ extension AppModel {
             await MainActor.run {
                 guard self.generation == gen, self.filterSequence == sequence else { return }
                 self.filtering = false
+                self.showingCachedRows = false
                 self.rows = finalRows
+                self.storeInCache(finalRows)
+                self.noteFirstRows()
+                self.diagnostics.firstRowsSinceLaunch = self.firstRowsSinceLaunch
                 self.hiddenCount = output.stats.hidden
                 self.diagnostics.stats = output.stats
                 self.diagnostics.lastFilterSeconds = seconds
@@ -216,6 +297,11 @@ extension AppModel {
                     self.pendingSelection = nil
                 } else {
                     self.selectedIDs.formIntersection(finalRows.map(\.id))
+                }
+                if self.previewURL.map({ url in !finalRows.contains { $0.id == url } }) ?? false { self.previewURL = nil }
+                if self.pendingDataRefilter {
+                    self.pendingDataRefilter = false
+                    self.refilter()
                 }
             }
         }

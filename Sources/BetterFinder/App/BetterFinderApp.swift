@@ -44,7 +44,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // After sleep or when drives come and go, events may have been missed: re-sync.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.didMountNotification,
+                     NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.reload(preservingRows: true) }
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.saveCacheNow()
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        model.setLiveUpdatesPaused(true)
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
+        model.setLiveUpdatesPaused(false)
         // Notice access granted or revoked in System Settings while we were in the background.
         model.refreshAccess()
     }

@@ -159,7 +159,7 @@ extension AppModel {
             defer { transferring = false }
             do { try await Task.detached(priority: .userInitiated, operation: work).value }
             catch { alertMessage = "Couldn’t \(action): \(error.localizedDescription). Some items may already have completed." }
-            reload()
+            reload(preservingRows: true)
         }
     }
 

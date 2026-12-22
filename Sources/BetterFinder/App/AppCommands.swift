@@ -13,7 +13,7 @@ struct AppCommands: Commands {
                 .disabled(model.tabs.count < 2)
             Button("Save Search") { model.saveSearch() }.keyboardShortcut("s").disabled(!model.isSearching)
             Button("Toggle Inspector") { model.inspectorVisible.toggle() }.keyboardShortcut("i")
-            Button("Refresh") { model.reload() }.keyboardShortcut("r", modifiers: [.command, .shift])
+            Button("Refresh") { model.reload(preservingRows: true) }.keyboardShortcut("r", modifiers: [.command, .shift])
             Button("New Folder") { model.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.currentFolder == nil)

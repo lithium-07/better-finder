@@ -14,13 +14,18 @@ struct SpotlightSnapshot: Sendable {
 /// A live Spotlight query built on CoreServices' MDQuery.
 ///
 /// MDQuery is used instead of NSMetadataQuery because it can prefetch attributes in bulk:
-/// reading ~50k results takes ~0.2s here versus ~100s through NSMetadataItem.
-/// Results are re-delivered (on a background queue) whenever Spotlight reports changes.
+/// reading ~64k results takes ~0.5 s here versus ~100 s through NSMetadataItem.
+///
+/// After the first full read, updates are applied incrementally: Spotlight reports added,
+/// changed (including renamed) and removed items, keeping each item's identity, so only those
+/// items are read. Results are published at most once per `updateInterval`, and not at all
+/// while paused (the app is in the background); resuming publishes once if anything changed.
 final class SpotlightSearch {
     static let attributes = [
         "kMDItemContentTypeTree", "kMDItemFSSize", "kMDItemFSCreationDate", "kMDItemFSContentChangeDate",
         "kMDItemLastUsedDate", "kMDItemDateAdded", "kMDItemDownloadedDate", "kMDItemWhereFroms",
     ]
+    static let updateInterval: TimeInterval = 3
 
     private let onFailure: (String) -> Void
     private let scopes: [URL]
@@ -29,8 +34,18 @@ final class SpotlightSearch {
     private var tokens: [NSObjectProtocol] = []
     private let onResults: (SpotlightSnapshot) -> Void
     private let onCollect: (Int) -> Void
-    private var sequence = 0
     private let started = Date()
+
+    // State below is only touched on `queue`.
+    private var sequence = 0
+    /// Current results keyed by the MDItem's identity, which survives renames and removals
+    /// (a removed item no longer has a path).
+    private var items: [ObjectIdentifier: FileItem] = [:]
+    private var lastPublish = Date.distantPast
+    private var publishScheduled = false
+    private var dirty = false
+    private var paused = false
+    private var lastReadSeconds: TimeInterval = 0
 
     convenience init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
                      onFailure: @escaping (String) -> Void, onResults: @escaping (SpotlightSnapshot) -> Void) {
@@ -49,9 +64,14 @@ final class SpotlightSearch {
         MDQuerySetSearchScope(query, scopes.map(\.path) as CFArray, 0)
         MDQuerySetDispatchQueue(query, queue)
         let center = NotificationCenter.default
-        for name in [kMDQueryDidFinishNotification, kMDQueryDidUpdateNotification].compactMap({ $0 }) {
-            tokens.append(center.addObserver(forName: Notification.Name(name as String), object: query, queue: nil) {
-                [weak self] _ in self?.collect()
+        if let finish = kMDQueryDidFinishNotification {
+            tokens.append(center.addObserver(forName: Notification.Name(finish as String), object: query, queue: nil) {
+                [weak self] _ in self?.readAll()
+            })
+        }
+        if let update = kMDQueryDidUpdateNotification {
+            tokens.append(center.addObserver(forName: Notification.Name(update as String), object: query, queue: nil) {
+                [weak self] note in self?.apply(note.userInfo)
             })
         }
     }
@@ -70,7 +90,9 @@ final class SpotlightSearch {
                 self.onFailure("Search location is unavailable. Check Files and Folders permissions.")
                 return
             }
-            if !MDQueryExecute(query, CFOptionFlags(kMDQueryWantsUpdates.rawValue)) { self.onFailure("Spotlight could not start. Check indexing and folder access.") }
+            if !MDQueryExecute(query, CFOptionFlags(kMDQueryWantsUpdates.rawValue)) {
+                self.onFailure("Spotlight could not start. Check indexing and folder access.")
+            }
         }
     }
 
@@ -80,43 +102,107 @@ final class SpotlightSearch {
         if let query { queue.async { MDQueryStop(query) } }
     }
 
-    private func collect() {
+    func setPaused(_ value: Bool) {
+        queue.async {
+            guard self.paused != value else { return }
+            self.paused = value
+            if !value && self.dirty { self.schedulePublish() }
+        }
+    }
+
+    // MARK: Reading
+
+    /// The first full read, using bulk-prefetched attributes.
+    private func readAll() {
         guard let query else { return }
         MDQueryDisableUpdates(query)
         defer { MDQueryEnableUpdates(query) }
         let count = MDQueryGetResultCount(query)
-        let collectStarted = Date()
+        let readStarted = Date()
         onCollect(count)
-        var items: [FileItem] = []
-        items.reserveCapacity(count)
+        var fresh: [ObjectIdentifier: FileItem] = [:]
+        fresh.reserveCapacity(count)
         for index in 0..<count {
             guard let raw = MDQueryGetResultAtIndex(query, index) else { continue }
             let mdItem = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
-            guard var path = MDItemCopyAttribute(mdItem, kMDItemPath) as? String else { continue }
-            path.makeContiguousUTF8()  // native UTF-8 before URL work; bridged strings are slow
-            func value(_ key: String) -> AnyObject? {
+            let item = Self.makeItem(mdItem) { key in
                 MDQueryGetAttributeValueOfResultAtIndex(query, key as CFString, index)
                     .map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }
             }
-            let tree = value("kMDItemContentTypeTree") as? [String] ?? []
-            let isPackage = tree.contains("com.apple.package")
-            let isDirectory = isPackage || tree.contains("public.folder") || tree.contains("public.directory")
-            items.append(FileItem(
-                url: URL(fileURLWithPath: path, isDirectory: isDirectory),
-                isDirectory: isDirectory,
-                isPackage: isPackage,
-                size: (value("kMDItemFSSize") as? NSNumber)?.int64Value,
-                created: value("kMDItemFSCreationDate") as? Date,
-                modified: value("kMDItemFSContentChangeDate") as? Date,
-                lastOpened: value("kMDItemLastUsedDate") as? Date,
-                added: value("kMDItemDateAdded") as? Date,
-                downloaded: (value("kMDItemDownloadedDate") as? Date) ?? (value("kMDItemDownloadedDate") as? [Date])?.max(),
-                whereFrom: (value("kMDItemWhereFroms") as? [String])?.first
-            ))
+            if let item { fresh[ObjectIdentifier(mdItem)] = item }
         }
+        items = fresh
+        lastReadSeconds = Date().timeIntervalSince(readStarted)
+        publish()
+    }
+
+    /// Applies one update notification. Falls back to a full read if it carries no item lists.
+    private func apply(_ info: [AnyHashable: Any]?) {
+        func list(_ key: CFString?) -> [MDItem]? {
+            guard let key, let objects = info?[key as String] as? [AnyObject] else { return nil }
+            return objects.map { unsafeBitCast($0, to: MDItem.self) }
+        }
+        let added = list(kMDQueryUpdateAddedItems)
+        let changed = list(kMDQueryUpdateChangedItems)
+        let removed = list(kMDQueryUpdateRemovedItems)
+        guard added != nil || changed != nil || removed != nil else {
+            dirty = true
+            readAll()
+            return
+        }
+        let readStarted = Date()
+        for mdItem in removed ?? [] { items.removeValue(forKey: ObjectIdentifier(mdItem)) }
+        for mdItem in (added ?? []) + (changed ?? []) {
+            let values = MDItemCopyAttributes(mdItem, Self.attributes as CFArray) as? [String: AnyObject] ?? [:]
+            if let item = Self.makeItem(mdItem, value: { values[$0] }) {
+                items[ObjectIdentifier(mdItem)] = item
+            } else {
+                items.removeValue(forKey: ObjectIdentifier(mdItem))
+            }
+        }
+        lastReadSeconds = Date().timeIntervalSince(readStarted)
+        dirty = true
+        schedulePublish()
+    }
+
+    // MARK: Publishing
+
+    private func schedulePublish() {
+        guard !paused, !publishScheduled else { return }
+        let wait = max(0, Self.updateInterval - Date().timeIntervalSince(lastPublish))
+        publishScheduled = true
+        queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.publishScheduled = false
+            if !self.paused && self.dirty { self.publish() }
+        }
+    }
+
+    private func publish() {
+        dirty = false
+        lastPublish = Date()
         sequence += 1
-        onResults(SpotlightSnapshot(items: items, sequence: sequence,
-                                    sinceStart: Date().timeIntervalSince(started),
-                                    collectSeconds: Date().timeIntervalSince(collectStarted)))
+        onResults(SpotlightSnapshot(items: Array(items.values), sequence: sequence,
+                                    sinceStart: Date().timeIntervalSince(started), collectSeconds: lastReadSeconds))
+    }
+
+    private static func makeItem(_ mdItem: MDItem, value: (String) -> AnyObject?) -> FileItem? {
+        guard var path = MDItemCopyAttribute(mdItem, kMDItemPath) as? String else { return nil }
+        path.makeContiguousUTF8()  // native UTF-8 before URL work; bridged strings are slow
+        let tree = value("kMDItemContentTypeTree") as? [String] ?? []
+        let isPackage = tree.contains("com.apple.package")
+        let isDirectory = isPackage || tree.contains("public.folder") || tree.contains("public.directory")
+        return FileItem(
+            url: URL(fileURLWithPath: path, isDirectory: isDirectory),
+            isDirectory: isDirectory,
+            isPackage: isPackage,
+            size: (value("kMDItemFSSize") as? NSNumber)?.int64Value,
+            created: value("kMDItemFSCreationDate") as? Date,
+            modified: value("kMDItemFSContentChangeDate") as? Date,
+            lastOpened: value("kMDItemLastUsedDate") as? Date,
+            added: value("kMDItemDateAdded") as? Date,
+            downloaded: (value("kMDItemDownloadedDate") as? Date) ?? (value("kMDItemDownloadedDate") as? [Date])?.max(),
+            whereFrom: (value("kMDItemWhereFroms") as? [String])?.first
+        )
     }
 }

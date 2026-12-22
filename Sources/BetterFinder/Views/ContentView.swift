@@ -59,7 +59,8 @@ struct ViewNotices: View {
         if model.updating && !model.rows.isEmpty {
             notice {
                 ProgressView().controlSize(.small)
-                Text(model.loadingMessage).foregroundStyle(.secondary)
+                Text(model.showingCachedRows ? "Showing results from your last visit · updating…" : model.loadingMessage)
+                    .foregroundStyle(.secondary)
             }
         }
         if model.currentFolder == nil, !model.deniedLocations.isEmpty {

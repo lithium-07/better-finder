@@ -27,7 +27,7 @@ extension AppModel {
             await MainActor.run {
                 let changed = states != self.access
                 self.access = states
-                if changed || thenReload { self.reload() }
+                if changed || thenReload { self.reload(preservingRows: true) }
             }
         }
     }

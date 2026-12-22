@@ -7,6 +7,10 @@ struct LoadDiagnostics: Sendable {
     var source = ""
     var startedAt = Date()
     var firstResultsAfter: TimeInterval?
+    /// Time from reload to showing cached rows, when the view had a cache.
+    var cachedRowsAfter: TimeInterval?
+    /// Time from process launch to the first rows on screen (set once per launch).
+    var firstRowsSinceLaunch: TimeInterval?
     var snapshotsReceived = 0
     var lastSnapshot = 0
     var staleSnapshotsDropped = 0

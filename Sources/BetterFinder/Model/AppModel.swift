@@ -90,6 +90,17 @@ final class AppModel {
     @ObservationIgnored var spotlightItems: [FileItem] = []
     @ObservationIgnored var downloadItems: [FileItem] = []
     @ObservationIgnored var downloadsWatcher: FolderWatcher?
+
+    // MARK: Cache and update pacing
+
+    /// True while the table shows rows saved from an earlier visit, before live results arrive.
+    var showingCachedRows = false
+    var cacheClears = 0
+    @ObservationIgnored var recentsCache = CacheStore.load()
+    @ObservationIgnored var cacheSaveTask: Task<Void, Never>?
+    /// New data arrived while filtering; run once more when the current pass publishes.
+    @ObservationIgnored var pendingDataRefilter = false
+    @ObservationIgnored var firstRowsSinceLaunch: TimeInterval?
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
     var loadingMessage = ""

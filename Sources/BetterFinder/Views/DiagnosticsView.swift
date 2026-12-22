@@ -17,7 +17,7 @@ struct DiagnosticsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
-                Button("Refresh View") { model.reload() }
+                Button("Refresh View") { model.reload(preservingRows: true) }
                 Spacer()
                 Button("Copy Report") {
                     NSPasteboard.general.clearContents()

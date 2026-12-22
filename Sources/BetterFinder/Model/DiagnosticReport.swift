@@ -13,7 +13,9 @@ enum DiagnosticReport {
             "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             "View: \(d.source)",
             "Started: \(d.startedAt.formatted(date: .omitted, time: .standard))",
-            "First results after: " + (d.firstResultsAfter.map { String(format: "%.2f s", $0) } ?? "—"),
+            "First results after: " + (d.firstResultsAfter.map { String(format: "%.2f s", $0) } ?? "—")
+                + " · cached rows after: " + (d.cachedRowsAfter.map { String(format: "%.3f s", $0) } ?? "—")
+                + " · first rows since launch: " + (d.firstRowsSinceLaunch.map { String(format: "%.2f s", $0) } ?? "—"),
             "Snapshots: \(d.snapshotsReceived) received, last #\(d.lastSnapshot), \(d.staleSnapshotsDropped) stale dropped",
             "Filter runs cancelled: \(d.filterRunsCancelled)",
             String(format: "Last read: %.2f s · last filter: %.2f s", d.lastCollectSeconds, d.lastFilterSeconds),

@@ -5,6 +5,7 @@ import Foundation
 ///
 ///     BetterFinder --dump <activity|opened|downloaded|edited|created|search:TEXT>
 ///                  [--scope PATH] [--range today|week|month|quarter|year|any] [--paths] [--bench N]
+///                  [--watch SECONDS]   (keep the live query open and print every snapshot)
 ///
 /// Prints counts for each stage. `--paths` also lists every row; use it only on fixtures,
 /// never in shared bug reports.
@@ -36,6 +37,12 @@ enum Diagnostics {
         if let runs = option("--bench").flatMap(Int.init) {
             bench(runs: runs, queryString: queryString, scope: scope, home: home, kind: query.isEmpty ? kind : nil,
                   query: query, range: range)
+            exit(0)
+        }
+
+        if let seconds = option("--watch").flatMap(Double.init) {
+            watch(seconds: seconds, queryString: queryString, scope: scope, home: home,
+                  kind: query.isEmpty ? kind : nil, query: query, range: range)
             exit(0)
         }
 
@@ -83,6 +90,27 @@ enum Diagnostics {
                 + entry.item.url.abbreviatedPath(home: home) + group)
         }
         exit(0)
+    }
+
+    /// Keeps the live query open, printing each snapshot's rows with a timestamp (seconds since start).
+    private static func watch(seconds: Double, queryString: String, scope: URL, home: URL, kind: RecentsKind?,
+                              query: SearchQuery, range: TimeRange) {
+        let started = Date()
+        var settings = FilterSettings()
+        settings.timeRange = range
+        let search = SpotlightSearch(queryString: queryString, scopes: SpotlightScopes.resolve(query, in: scope),
+                                     onFailure: { print("FAILED \($0)") }) { snapshot in
+            let output = ResultsPipeline.run(PipelineInput(
+                items: snapshot.items, kind: kind, cutoff: range.cutoff(), query: query, settings: settings,
+                context: FilterContext(home: home), collapse: false, burstThreshold: AppModel.burstThreshold))
+            print(String(format: "SNAPSHOT %d at %.1f s: %d rows", snapshot.sequence,
+                         Date().timeIntervalSince(started), output.stats.rows))
+            for entry in output.entries { print("ROW " + entry.item.url.abbreviatedPath(home: home)) }
+            fflush(stdout)
+        }
+        search.start()
+        Thread.sleep(forTimeInterval: seconds)
+        search.stop()
     }
 
     /// Runs the full query + pipeline `runs` times and reports median and p95 per stage.

@@ -7,6 +7,7 @@
 #   - an older PDF (old dates, copied in today) stays outside the 30-day window
 #   - a nested file, an edited file and a moved file appear in All Activity, at their new path
 #   - Opened stays empty (nothing was opened; opens are never inferred from edits)
+#   - live updates: a file added, renamed and deleted while the query runs shows each change
 # Removes the fixtures afterwards. Not run in CI: hosted runners have no usable Spotlight index.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -49,5 +50,31 @@ check "edited file in All Activity"            activity "/edited.md" 1
 check "moved file at its new path"             activity "/moved-to/moved.txt" 1
 check "moved file not at its old path"         activity "/moved-from/moved.txt" 0
 check "nothing inferred as opened"             opened "BetterFinder-Fixtures" 0
+
+# Live updates: start watching, then add, rename and delete a file; each change must show up.
+LOG="$DIR/../BetterFinder-watch-$$.log"
+"$BIN" --dump activity --scope "$DIR" --watch 75 > "$LOG" &
+WATCH=$!
+sleep 3
+echo live > "$DIR/live-added.txt"
+wait_for() { # pattern, present(1)/absent(0) in the latest snapshot, timeout
+    local end=$((SECONDS + $3))
+    while [ $SECONDS -lt $end ]; do
+        latest=$(awk '/^SNAPSHOT/{buf=""} {buf=buf"\n"$0} END{print buf}' "$LOG")
+        if [ "$2" -eq 1 ] && echo -e "$latest" | grep -q -- "$1"; then return 0; fi
+        if [ "$2" -eq 0 ] && echo -e "$latest" | grep -q '^SNAPSHOT' && ! echo -e "$latest" | grep -q -- "$1"; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+live() { if wait_for "$2" "$3" 25; then echo "PASS  $1"; else echo "FAIL  $1"; failures=$((failures + 1)); fi; }
+live "live: new file appears"             "/live-added.txt" 1
+mv "$DIR/live-added.txt" "$DIR/live-renamed.txt"
+live "live: renamed file at its new name"  "/live-renamed.txt" 1
+live "live: old name gone after rename"    "/live-added.txt" 0
+rm "$DIR/live-renamed.txt"
+live "live: deleted file disappears"       "/live-renamed.txt" 0
+kill $WATCH 2>/dev/null || true
+rm -f "$LOG"
 
 [ "$failures" -eq 0 ] && echo "All Recents fixture checks passed." || { echo "$failures check(s) failed."; exit 1; }
