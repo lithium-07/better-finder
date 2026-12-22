@@ -16,7 +16,7 @@ enum DiagnosticReport {
             "First results after: " + (d.firstResultsAfter.map { String(format: "%.2f s", $0) } ?? "—")
                 + " · cached rows after: " + (d.cachedRowsAfter.map { String(format: "%.3f s", $0) } ?? "—")
                 + " · first rows since launch: " + (d.firstRowsSinceLaunch.map { String(format: "%.2f s", $0) } ?? "—"),
-            "Snapshots: \(d.snapshotsReceived) received, last #\(d.lastSnapshot), \(d.staleSnapshotsDropped) stale dropped",
+            "Snapshots: \(d.snapshotsReceived) received, last #\(d.lastSnapshot), \(d.staleSnapshotsDropped) stale dropped, \(d.invisibleUpdatesSkipped) hidden-only updates skipped",
             "Filter runs cancelled: \(d.filterRunsCancelled)",
             String(format: "Last read: %.2f s · last filter: %.2f s", d.lastCollectSeconds, d.lastFilterSeconds),
             "Stages: received \(s.received), not in view \(s.notInView), outside window \(s.outsideWindow), "

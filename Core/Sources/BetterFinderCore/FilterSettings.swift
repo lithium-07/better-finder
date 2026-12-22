@@ -168,8 +168,9 @@ public struct FilterSettings: Codable, Equatable, Sendable {
         // Only components below the browse root (when browsing) or home are inspected.
         let basePath = context.rootPath ?? context.homePath
         let checksName = item.path != basePath
-        let folder = memo?.verdict(for: item.parentPath) { folderVerdict($0, basePath: basePath, context: context) }
-            ?? folderVerdict(item.parentPath, basePath: basePath, context: context)
+        let parentPath = item.parentPath
+        let folder = memo?.verdict(for: parentPath) { folderVerdict($0, basePath: basePath, context: context) }
+            ?? folderVerdict(parentPath, basePath: basePath, context: context)
 
         if hideInternal && ((checksName && item.name.hasPrefix(".")) || folder.hiddenOrPackage) { return .internalFile }
         if hideDeveloperFolders && ((checksName && NoiseRules.developerFolderNames.contains(item.name)) || folder.developer) {
@@ -180,7 +181,7 @@ public struct FilterSettings: Codable, Equatable, Sendable {
             return .library
         }
         for path in excludedPaths where item.isInside(path: path) { return .excludedFolder }
-        if hideInsideRepositories && insideRepository(item.parentPath, context: context, memo: memo) { return .repository }
+        if hideInsideRepositories && insideRepository(parentPath, context: context, memo: memo) { return .repository }
         return nil
     }
 

@@ -6,6 +6,9 @@ import Foundation
 /// receiver can drop a snapshot that arrives after a newer one (main-actor tasks are not FIFO).
 struct SpotlightSnapshot: Sendable {
     let items: [FileItem]
+    /// What changed since the previous snapshot, or nil after a full read (or too many changes):
+    /// the receiver must then treat the snapshot as new.
+    let changes: [ItemChange]?
     let sequence: Int
     let sinceStart: TimeInterval
     let collectSeconds: TimeInterval
@@ -40,12 +43,15 @@ final class SpotlightSearch {
     private var sequence = 0
     /// Current results keyed by the MDItem's identity, which survives renames and removals
     /// (a removed item no longer has a path).
-    private var items: [ObjectIdentifier: FileItem] = [:]
+    private var items = KeyedList<ObjectIdentifier, FileItem>()
     private var lastPublish = Date.distantPast
     private var publishScheduled = false
     private var dirty = false
     private var paused = false
     private var lastReadSeconds: TimeInterval = 0
+    /// Changes since the last publish; nil after a full read or too many changes to track.
+    private var pendingChanges: [ItemChange]? = []
+    private static let maxTrackedChanges = 500
 
     convenience init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
                      onFailure: @escaping (String) -> Void, onResults: @escaping (SpotlightSnapshot) -> Void) {
@@ -83,7 +89,7 @@ final class SpotlightSearch {
         }
         queue.async {
             if self.scopes.isEmpty {
-                self.onResults(SpotlightSnapshot(items: [], sequence: 1, sinceStart: 0, collectSeconds: 0))
+                self.onResults(SpotlightSnapshot(items: [], changes: nil, sequence: 1, sinceStart: 0, collectSeconds: 0))
                 return
             }
             guard self.scopes.contains(where: { FileManager.default.isReadableFile(atPath: $0.path) }) else {
@@ -120,7 +126,7 @@ final class SpotlightSearch {
         let count = MDQueryGetResultCount(query)
         let readStarted = Date()
         onCollect(count)
-        var fresh: [ObjectIdentifier: FileItem] = [:]
+        var fresh = KeyedList<ObjectIdentifier, FileItem>()
         fresh.reserveCapacity(count)
         for index in 0..<count {
             guard let raw = MDQueryGetResultAtIndex(query, index) else { continue }
@@ -129,9 +135,10 @@ final class SpotlightSearch {
                 MDQueryGetAttributeValueOfResultAtIndex(query, key as CFString, index)
                     .map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }
             }
-            if let item { fresh[ObjectIdentifier(mdItem)] = item }
+            if let item { fresh.set(item, for: ObjectIdentifier(mdItem)) }
         }
         items = fresh
+        pendingChanges = nil
         lastReadSeconds = Date().timeIntervalSince(readStarted)
         publish()
     }
@@ -151,16 +158,40 @@ final class SpotlightSearch {
             return
         }
         let readStarted = Date()
-        for mdItem in removed ?? [] { items.removeValue(forKey: ObjectIdentifier(mdItem)) }
+        // Spotlight also reports metadata BetterFinder doesn't read (it can do so every few seconds
+        // for busy files), so publish only when one of our items actually changed.
+        var anyChange = false
+        func record(_ old: FileItem?, _ new: FileItem?) {
+            anyChange = true
+            guard var changes = pendingChanges, changes.count < Self.maxTrackedChanges else {
+                pendingChanges = nil
+                return
+            }
+            pendingChanges = nil  // release the buffer so the append doesn't copy it
+            changes.append(ItemChange(old: old, new: new))
+            pendingChanges = changes
+        }
+        for mdItem in removed ?? [] {
+            let key = ObjectIdentifier(mdItem)
+            guard let old = items[key] else { continue }
+            items.remove(key)
+            record(old, nil)
+        }
         for mdItem in (added ?? []) + (changed ?? []) {
+            let key = ObjectIdentifier(mdItem)
             let values = MDItemCopyAttributes(mdItem, Self.attributes as CFArray) as? [String: AnyObject] ?? [:]
+            let old = items[key]
             if let item = Self.makeItem(mdItem, value: { values[$0] }) {
-                items[ObjectIdentifier(mdItem)] = item
-            } else {
-                items.removeValue(forKey: ObjectIdentifier(mdItem))
+                guard old != item else { continue }
+                items.set(item, for: key)
+                record(old, item)
+            } else if let old {
+                items.remove(key)
+                record(old, nil)
             }
         }
         lastReadSeconds = Date().timeIntervalSince(readStarted)
+        guard anyChange else { return }
         dirty = true
         schedulePublish()
     }
@@ -182,7 +213,9 @@ final class SpotlightSearch {
         dirty = false
         lastPublish = Date()
         sequence += 1
-        onResults(SpotlightSnapshot(items: Array(items.values), sequence: sequence,
+        let changes = pendingChanges
+        pendingChanges = []
+        onResults(SpotlightSnapshot(items: items.values, changes: changes, sequence: sequence,
                                     sinceStart: Date().timeIntervalSince(started), collectSeconds: lastReadSeconds))
     }
 

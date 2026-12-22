@@ -44,7 +44,7 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 **Exit check.** On a documented 50,000-item fixture, report median and p95 across at least 10 runs. Initial targets are under 200 ms to cached rows, 2 s to first cold results, 100 ms to input feedback, 200 ms to switch cached views and 3 s for a new local download to appear. Target idle CPU below 1% and memory below 150 MB. Record hardware, OS, cache state and missed targets. Verify results against a clean scan.
 
-*Status: met except memory (162 MB on a 64k-item query) and cold-query p95 (2.4–2.5 s, from Spotlight itself). See docs/benchmarks.md.*
+*Status: met except cold-query p95 (2.0–2.5 s, from Spotlight itself), accepted as a documented limitation. Memory is now 123–135 MB settled on a 66k-item query (was 162 MB). See docs/benchmarks.md.*
 
 ## v0.5 — Safe everyday file management
 

@@ -14,6 +14,8 @@ struct LoadDiagnostics: Sendable {
     var snapshotsReceived = 0
     var lastSnapshot = 0
     var staleSnapshotsDropped = 0
+    /// Live updates that only touched hidden files, so the rows were left as they were.
+    var invisibleUpdatesSkipped = 0
     var filterRunsCancelled = 0
     var lastCollectSeconds: TimeInterval = 0
     var lastFilterSeconds: TimeInterval = 0

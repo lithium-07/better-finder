@@ -10,6 +10,7 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 - Added: VoiceOver labels for file rows and group rows.
 - Added: docs/compatibility.md with the test matrix, storage-provider behavior and recovery steps.
 - Fixed: after a rebuild or reinstall while BetterFinder was open, macOS silently blocked its folder access and the app blamed the privacy settings. It now detects this and offers **Relaunch**; `make run-app` relaunches a running copy and `make app` warns about one.
+- Improved: memory use on a 66k-item Recents view is down from 162 MB to about 130 MB, filtering is faster (0.13 s → 0.10 s), and files that apps rewrite in hidden folders no longer make the window re-filter every few seconds (CPU in front ~5% → under 1%).
 - Added: the MIT License. The app's About panel shows the copyright, and the disk image includes LICENSE.txt.
 
 ## [0.6.0] — not yet tagged

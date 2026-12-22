@@ -45,6 +45,21 @@ public struct PipelineStats: Sendable, Equatable {
     public var groups = 0
 
     public init() {}
+
+    /// These counts with `delta`'s added (rows and groups are unchanged by a delta).
+    public func applying(_ delta: PipelineStats) -> PipelineStats {
+        var result = self
+        result.received += delta.received
+        result.notInView += delta.notInView
+        result.outsideWindow += delta.outsideWindow
+        result.notMatchingSearch += delta.notMatchingSearch
+        result.hidden += delta.hidden
+        for (reason, count) in delta.hiddenByReason {
+            let total = result.hiddenByReason[reason, default: 0] + count
+            result.hiddenByReason[reason] = total == 0 ? nil : total
+        }
+        return result
+    }
 }
 
 public struct PipelineEntry: Sendable {
@@ -56,6 +71,24 @@ public struct PipelineEntry: Sendable {
 public struct PipelineOutput: Sendable {
     public var entries: [PipelineEntry]
     public var stats: PipelineStats
+}
+
+/// One item that was added (`old` is nil), removed (`new` is nil) or changed between two deliveries
+/// of a live query.
+public struct ItemChange: Sendable {
+    public let old: FileItem?
+    public let new: FileItem?
+    public init(old: FileItem?, new: FileItem?) {
+        self.old = old
+        self.new = new
+    }
+}
+
+/// Where the pipeline puts a single item.
+public enum PipelineOutcome: Equatable, Sendable {
+    case notInView, outsideWindow, notMatchingSearch
+    case hidden(FilterReason)
+    case kept(Date?)
 }
 
 /// Turns raw Spotlight or folder results into what the window shows. Shared by the app and
@@ -72,23 +105,15 @@ public enum ResultsPipeline {
 
         for (index, item) in input.items.enumerated() {
             if index % 2048 == 0 && isCancelled() { break }
-            var date = item.modified
-            if let kind = input.kind {
-                if item.isBrowsableFolder && !kind.includesFolders { stats.notInView += 1; continue }
-                guard let relevant = kind.relevantDate(for: item, home: home) else { stats.notInView += 1; continue }
-                if let cutoff = input.cutoff, relevant < cutoff { stats.outsideWindow += 1; continue }
-                date = relevant
-            }
-            if applyQuery && !input.query.matches(item, spotlightMatchedTerms: input.spotlightMatchedTerms) {
-                stats.notMatchingSearch += 1
-                continue
-            }
-            if let reason = input.settings.rejection(for: item, context: input.context, memo: memo) {
+            switch outcome(of: item, input: input, applyQuery: applyQuery, memo: memo) {
+            case .notInView: stats.notInView += 1
+            case .outsideWindow: stats.outsideWindow += 1
+            case .notMatchingSearch: stats.notMatchingSearch += 1
+            case .hidden(let reason):
                 stats.hidden += 1
                 stats.hiddenByReason[reason, default: 0] += 1
-                continue
+            case .kept(let date): kept.append((item, date))
             }
-            kept.append((item, date))
         }
         stats.kept = kept.count
 
@@ -107,5 +132,56 @@ public enum ResultsPipeline {
         stats.rows = entries.count
         stats.groups = groups.count
         return PipelineOutput(entries: entries, stats: stats)
+    }
+
+    /// The stage that keeps or drops `item`. `run` uses this for every item.
+    public static func outcome(of item: FileItem, input: PipelineInput, memo: FolderVerdictMemo? = nil) -> PipelineOutcome {
+        outcome(of: item, input: input, applyQuery: !input.query.isEmpty, memo: memo)
+    }
+
+    private static func outcome(of item: FileItem, input: PipelineInput, applyQuery: Bool,
+                                memo: FolderVerdictMemo?) -> PipelineOutcome {
+        var date = item.modified
+        if let kind = input.kind {
+            if item.isBrowsableFolder && !kind.includesFolders { return .notInView }
+            guard let relevant = kind.relevantDate(for: item, home: input.context.home) else { return .notInView }
+            if let cutoff = input.cutoff, relevant < cutoff { return .outsideWindow }
+            date = relevant
+        }
+        if applyQuery && !input.query.matches(item, spotlightMatchedTerms: input.spotlightMatchedTerms) {
+            return .notMatchingSearch
+        }
+        if let reason = input.settings.rejection(for: item, context: input.context, memo: memo) { return .hidden(reason) }
+        return .kept(date)
+    }
+
+    /// When applying `changes` to `input.items` cannot change `run`'s rows, returns how its stage
+    /// counts change; otherwise nil. Rows are unaffected when no version of any changed item is kept
+    /// and changed items keep their paths. Live queries use this to skip re-running the pipeline when
+    /// only hidden files changed (apps rewrite caches and settings in ~/Library every few seconds).
+    public static func invisibleDelta(_ changes: [ItemChange], input: PipelineInput) -> PipelineStats? {
+        let memo = FolderVerdictMemo()
+        var delta = PipelineStats()
+        for change in changes {
+            if let old = change.old, let new = change.new, old.path != new.path { return nil }
+            for (item, sign) in [(change.old, -1), (change.new, 1)] {
+                guard let item else { continue }
+                delta.received += sign
+                switch outcome(of: item, input: input, memo: memo) {
+                case .kept: return nil
+                case .notInView: delta.notInView += sign
+                case .outsideWindow: delta.outsideWindow += sign
+                case .notMatchingSearch: delta.notMatchingSearch += sign
+                case .hidden(let reason):
+                    delta.hidden += sign
+                    delta.hiddenByReason[reason, default: 0] += sign
+                }
+            }
+        }
+        return delta
+    }
+
+    public static func changesAreInvisible(_ changes: [ItemChange], input: PipelineInput) -> Bool {
+        invisibleDelta(changes, input: input) != nil
     }
 }

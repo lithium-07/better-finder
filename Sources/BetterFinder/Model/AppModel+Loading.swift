@@ -111,9 +111,19 @@ extension AppModel {
                 self.diagnostics.lastSnapshot = snapshot.sequence
                 self.diagnostics.lastCollectSeconds = snapshot.collectSeconds
                 if self.diagnostics.firstResultsAfter == nil { self.diagnostics.firstResultsAfter = snapshot.sinceStart }
+                let shownBefore = self.lastRefresh != nil
                 self.lastRefresh = Date()
                 self.spotlightItems = snapshot.items
-                self.combineSources()
+                // Busy files the filters hide (logs, caches) change every few seconds; re-running the
+                // whole pipeline for them would cost CPU without changing a single row.
+                if shownBefore, let changes = snapshot.changes, let delta = self.invisibleDelta(changes) {
+                    self.diagnostics.invisibleUpdatesSkipped += 1
+                    self.hiddenCount += delta.hidden
+                    self.diagnostics.stats = self.diagnostics.stats.applying(delta)
+                    self.combineSources(refilter: false)
+                } else {
+                    self.combineSources()
+                }
             }
         }
         timeoutTask = Task { [weak self] in
@@ -187,10 +197,26 @@ extension AppModel {
     /// Merges Spotlight with direct reads and drops files in folders the user has not allowed.
     /// Bursts of updates are coalesced: while a filtering pass runs, newer data waits for it to
     /// publish instead of cancelling it, so continuous changes cannot starve the table.
-    func combineSources() {
+    /// How the hidden counts change when `changes` cannot affect the rows, or nil. Also nil when a
+    /// change touches a file that merging (Downloads, direct search) or revoked access treats specially,
+    /// or while filtering: the counts then come from the next full run.
+    func invisibleDelta(_ changes: [ItemChange]) -> PipelineStats? {
+        guard !filtering, !changes.isEmpty else { return nil }
+        let special = Set((downloadItems + directItems).map(\.path))
+        let denied = deniedLocations.map { $0.standardizedFileURL.path }
+        for change in changes {
+            for item in [change.old, change.new].compactMap({ $0 }) {
+                if special.contains(item.path) || denied.contains(where: { item.isInside(path: $0) }) { return nil }
+            }
+        }
+        return ResultsPipeline.invisibleDelta(changes, input: pipelineInput())
+    }
+
+    func combineSources(refilter shouldRefilter: Bool = true) {
         let merged = SnapshotMerge.merge(spotlight: spotlightItems, supplement: downloadItems + directItems)
         rawItems = SnapshotMerge.removing(merged, under: deniedLocations)
         if lastRefresh == nil && !rawItems.isEmpty { lastRefresh = Date() }
+        guard shouldRefilter else { return }
         if filtering && filterTask != nil {
             pendingDataRefilter = true
         } else {

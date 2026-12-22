@@ -113,8 +113,12 @@ enum Diagnostics {
             let output = ResultsPipeline.run(PipelineInput(
                 items: snapshot.items, kind: kind, cutoff: range.cutoff(), query: query, settings: settings,
                 context: FilterContext(home: home), collapse: false, burstThreshold: AppModel.burstThreshold))
-            print(String(format: "SNAPSHOT %d at %.1f s: %d rows", snapshot.sequence,
-                         Date().timeIntervalSince(started), output.stats.rows))
+            let invisible = snapshot.changes.map { ResultsPipeline.changesAreInvisible($0, input: PipelineInput(
+                items: [], kind: kind, cutoff: range.cutoff(), query: query, settings: settings,
+                context: FilterContext(home: home), collapse: false, burstThreshold: AppModel.burstThreshold)) } ?? false
+            print(String(format: "SNAPSHOT %d at %.1f s: %d rows%@", snapshot.sequence,
+                         Date().timeIntervalSince(started), output.stats.rows,
+                         invisible ? " (hidden-only changes: the app skips this one)" : ""))
             for entry in output.entries { print("ROW " + entry.item.url.abbreviatedPath(home: home)) }
             fflush(stdout)
         }
