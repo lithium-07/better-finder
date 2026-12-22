@@ -2,6 +2,8 @@
 
 A native macOS app for finding your files: live recents, strong noise filters, and everyday file management. It runs alongside Finder (the Desktop and Open/Save dialogs stay Finder's).
 
+[Roadmap to v1.0](ROADMAP.md) · Next milestone: v0.3 — Recents reliability and folder access.
+
 ## Native app
 
 Requires macOS 14+ and the Swift toolchain (Command Line Tools are enough; Xcode is not needed).
