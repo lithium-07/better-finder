@@ -68,9 +68,9 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 
 ## v0.7 — Signed distribution
 
-- [ ] Set up maintainer-controlled Developer ID signing, hardened runtime, notarization and stapling. Keep credentials in protected release automation, inaccessible to pull requests.
-- [ ] Package a versioned DMG, publish SHA-256 checksums and release notes, and verify the downloaded artifact on a clean Mac.
-- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies.
+- [ ] Set up maintainer-controlled Developer ID signing, hardened runtime, notarization and stapling. Keep credentials in protected release automation, inaccessible to pull requests. *Prepared: the signed-dmg release job (protected `release` environment, temporary keychain, notarytool API key, stapling) and `scripts/package-dmg.sh`. **Needs the maintainer's Developer ID certificate and notary key** (docs/releasing.md).*
+- [ ] Package a versioned DMG, publish SHA-256 checksums and release notes, and verify the downloaded artifact on a clean Mac. *Prepared: `make dmg` builds a versioned DMG with a SHA-256 file (verified locally, unsigned); release notes come from CHANGELOG. Clean-Mac verification waits for a signed build.*
+- [ ] Add a Homebrew cask and document manual updates, rollback and the distinction between development and installed copies. *Prepared: Casks/betterfinder.rb and `scripts/update-cask.sh`; update, rollback and dev/installed copies documented. Needs the `homebrew-tap` repository.*
 
 **Exit check.** Verify signature, notarization, Gatekeeper launch, direct installation, Homebrew upgrade and removal. An upgrade preserves settings and handles any renewed permission prompts clearly.
 

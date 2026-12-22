@@ -16,6 +16,7 @@ help:
 	@echo "  make uninstall-all  also remove settings and cached Recents"
 	@echo "  make run-app        build and open the app from ./build"
 	@echo "  make app            build build/BetterFinder.app"
+	@echo "  make dmg            build build/BetterFinder-<version>.dmg (+ .sha256); signs/notarizes if configured"
 	@echo ""
 	@echo "  make test           unit tests"
 	@echo "  make fixtures       Recents checks against disposable Spotlight fixtures (local only)"
@@ -27,9 +28,12 @@ help:
 
 # --- Native app -----------------------------------------------------------------------------
 
-.PHONY: app run-app install install-app uninstall uninstall-all check-install-path
+.PHONY: app dmg run-app install install-app uninstall uninstall-all check-install-path
 app:
 	@./scripts/build-app.sh
+
+dmg:
+	@./scripts/package-dmg.sh
 
 run-app: app
 	@open build/BetterFinder.app

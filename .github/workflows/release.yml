@@ -34,3 +34,52 @@ jobs:
           flags=(--verify-tag --title "BetterFinder $GITHUB_REF_NAME" --notes-file notes.md)
           case "$GITHUB_REF_NAME" in v0.*|*-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+
+  # Signed, notarized DMG (ROADMAP v0.7). Runs only for tags and only when the maintainer has added
+  # the signing secrets to the protected "release" environment; pull requests never see them.
+  signed-dmg:
+    needs: release
+    runs-on: macos-15
+    environment: release
+    env:
+      HAS_SIGNING: ${{ secrets.BF_DEVELOPER_ID_P12 != '' && secrets.BF_NOTARY_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skip without signing secrets
+        if: env.HAS_SIGNING != 'true'
+        run: echo "No signing secrets configured; the release stays source-only."
+      - name: Import Developer ID certificate into a temporary keychain
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.BF_DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.BF_DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+      - name: Build, sign, notarize and staple
+        if: env.HAS_SIGNING == 'true'
+        env:
+          BF_SIGN_IDENTITY: ${{ secrets.BF_SIGN_IDENTITY }}
+          KEY_P8: ${{ secrets.BF_NOTARY_KEY_P8 }}
+          BF_NOTARY_KEY_ID: ${{ secrets.BF_NOTARY_KEY_ID }}
+          BF_NOTARY_ISSUER: ${{ secrets.BF_NOTARY_ISSUER }}
+        run: |
+          export BF_NOTARY_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          echo "$KEY_P8" > "$BF_NOTARY_KEY_PATH"
+          make dmg
+          rm "$BF_NOTARY_KEY_PATH"
+      - name: Upload DMG and checksum to the release
+        if: env.HAS_SIGNING == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/BetterFinder-*.dmg build/BetterFinder-*.dmg.sha256
