@@ -19,9 +19,12 @@ final class SpotlightSearch {
     private let query: MDQuery?
     private let queue = DispatchQueue(label: "BetterFinder.spotlight", qos: .userInitiated)
     private var tokens: [NSObjectProtocol] = []
+    private let onCollect: (Int) -> Void
     private let onResults: ([FileItem]) -> Void
 
-    init(queryString: String, scope: URL, onFailure: @escaping (String) -> Void, onResults: @escaping ([FileItem]) -> Void) {
+    init(queryString: String, scope: URL, onCollect: @escaping (Int) -> Void = { _ in },
+         onFailure: @escaping (String) -> Void, onResults: @escaping ([FileItem]) -> Void) {
+        self.onCollect = onCollect
         self.scope = scope
         self.onFailure = onFailure
         self.onResults = onResults
@@ -62,6 +65,7 @@ final class SpotlightSearch {
         MDQueryDisableUpdates(query)
         defer { MDQueryEnableUpdates(query) }
         let count = MDQueryGetResultCount(query)
+        onCollect(count)
         var items: [FileItem] = []
         items.reserveCapacity(count)
         for index in 0..<count {

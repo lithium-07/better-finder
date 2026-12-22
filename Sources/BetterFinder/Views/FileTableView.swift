@@ -43,7 +43,7 @@ struct FileTableView: View {
         }
         .overlay {
             if model.rows.isEmpty {
-                if model.isLoading {
+                if model.updating {
                     VStack(spacing: 10) {
                         ProgressView().controlSize(.regular)
                         Text(model.loadingMessage).font(.headline)
@@ -58,6 +58,13 @@ struct FileTableView: View {
                 } else {
                     emptyState
                 }
+            } else if model.liveRecents && !model.updating && model.rows.count <= 1 {
+                Text("Listening for Spotlight updates. More files may appear as macOS indexes them.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .allowsHitTesting(false)
             }
         }
         .onChange(of: model.selectedIDs) {
@@ -116,7 +123,8 @@ struct FileTableView: View {
         } else if model.isSearching {
             ContentUnavailableView.search(text: model.searchText)
         } else {
-            ContentUnavailableView("No files", systemImage: "tray")
+            ContentUnavailableView("No files", systemImage: "tray",
+                description: model.liveRecents ? Text("Listening for Spotlight updates. New results appear automatically.") : nil)
         }
     }
 }

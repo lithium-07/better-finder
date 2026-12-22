@@ -14,6 +14,16 @@ struct ContentView: View {
                 WorkspaceBar()
                 FilterBar()
                 Divider()
+                if model.updating && !model.rows.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(model.loadingMessage).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    Divider()
+                }
                 FileTableView()
                 Divider()
                 StatusBar()
@@ -86,7 +96,11 @@ struct StatusBar: View {
                 Text("Loading…").foregroundStyle(.secondary)
             }
             if model.transferring { ProgressView().controlSize(.small) }
-            if !model.isLoading, let date = model.lastRefresh {
+            if model.liveRecents && !model.updating {
+                Label("Live", systemImage: "bolt.horizontal.circle")
+                    .help("Listening for Spotlight updates. New results appear automatically.")
+            }
+            if !model.updating, let date = model.lastRefresh {
                 Text("Updated " + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
             }
             if let error = model.hotkeyError { Text(error) }

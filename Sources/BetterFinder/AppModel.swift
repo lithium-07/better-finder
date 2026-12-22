@@ -128,6 +128,10 @@ final class AppModel {
     }
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
+    private(set) var collecting = false
+    private(set) var filtering = false
+    var updating: Bool { isLoading || collecting || filtering }
+    var liveRecents: Bool { currentRecents != nil && !usesSpotlightSearch && searchError == nil }
     private(set) var loadingMessage = ""
     var lastRefresh: Date?
     var searchError: String?
@@ -262,6 +266,8 @@ final class AppModel {
         spotlight = nil
         watcher = nil
         rawItems = []
+        collecting = false
+        filtering = false
         isLoading = true
         loadingMessage = "Searching Spotlight…"
         contentQuery = filters.searchContents && isSearching ? query : nil
@@ -284,9 +290,16 @@ final class AppModel {
     }
 
     private func startSpotlight(_ queryString: String, scope: URL, gen: Int) {
-        let search = SpotlightSearch(queryString: queryString, scope: scope, onFailure: { [weak self] message in
+        let search = SpotlightSearch(queryString: queryString, scope: scope, onCollect: { [weak self] count in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.collecting = true
+                self.loadingMessage = "Reading \(count.formatted()) Spotlight results…"
+            }
+        }, onFailure: { [weak self] message in
+            Task { @MainActor in
+                guard let self, self.generation == gen else { return }
+                self.collecting = false
                 self.timeoutTask?.cancel()
                 self.searchError = message
                 self.isLoading = false
@@ -294,6 +307,7 @@ final class AppModel {
         }) { [weak self] items in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.collecting = false
                 self.timeoutTask?.cancel()
                 self.searchError = nil
                 self.lastRefresh = Date()
@@ -304,6 +318,7 @@ final class AppModel {
         timeoutTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(60))
             guard !Task.isCancelled, let self, self.generation == gen, self.lastRefresh == nil else { return }
+            self.collecting = false
             self.searchError = "Spotlight is taking longer than expected. Check indexing and access, or retry."
             self.isLoading = false
         }
@@ -338,7 +353,8 @@ final class AppModel {
         guard lastRefresh != nil else { return }
         let gen = generation
         let items = rawItems
-        if isLoading { loadingMessage = "Filtering and sorting \(items.count.formatted()) items…" }
+        filtering = true
+        if !collecting { loadingMessage = "Filtering and sorting \(items.count.formatted()) items…" }
         filterSequence += 1
         let sequence = filterSequence
         let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)
@@ -397,6 +413,7 @@ final class AppModel {
             let hiddenCount = hidden
             await MainActor.run {
                 guard self.generation == gen, self.filterSequence == sequence else { return }
+                self.filtering = false
                 self.rows = finalRows
                 self.hiddenCount = hiddenCount
                 self.truncated = truncated
