@@ -19,9 +19,12 @@ Without signing secrets the release is source-only.
 
 Requires an Apple Developer Program membership.
 
-1. Create a **Developer ID Application** certificate and export it with its private key as a `.p12` file.
+1. Create a **Developer ID Application** certificate (G2 Sub-CA) and export it with its private key as a `.p12` file.
+   - Make the certificate request with Certificate Assistant. On recent macOS, Keychain Access is hidden; open `/System/Library/CoreServices/Certificate Assistant.app` or `/System/Library/CoreServices/Applications/Keychain Access.app` directly.
+   - If `security find-identity -v -p codesigning` lists the certificate as not valid, install Apple's [Developer ID G2 intermediate](https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer). The release job installs it automatically.
+   - Export from Keychain Access (My Certificates › right-click › Export). `security export -t identities` exports every identity in the keychain, not just this one.
 2. Create an App Store Connect API key with the Developer role, for notarization. Note the key ID and the issuer ID.
-3. In the GitHub repository, go to **Settings › Environments** and create an environment named `release`. Restrict it to tags matching `v*` and add yourself as a required reviewer.
+3. In the GitHub repository, go to **Settings › Environments** and create an environment named `release`. Restrict it to tags matching `v*`. Optionally, add yourself as a required reviewer so each signed build waits for your approval.
 4. Add these secrets to that environment:
 
 | Secret | Value |
