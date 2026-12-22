@@ -16,6 +16,8 @@ Thanks for helping. BetterFinder is small, and we'd like it to stay understandab
 
 ## Pull requests
 
+- By contributing, you agree your contribution is licensed under the [MIT License](LICENSE).
+
 - Write a test for each bug fix that fails without the fix.
 - File operations must never overwrite, never delete without the Trash, and leave no partial files. `FileOperationEngine` enforces this; use it.
 - Never log or include in diagnostics any file names, paths, search text, source URLs or contents.

@@ -9,6 +9,7 @@ All notable changes to BetterFinder. Versions follow the milestones in [ROADMAP.
 - Added: searching a folder on another drive also walks it directly, so drives Spotlight doesn't index still return results.
 - Added: VoiceOver labels for file rows and group rows.
 - Added: docs/compatibility.md with the test matrix, storage-provider behavior and recovery steps.
+- Added: the MIT License. The app's About panel shows the copyright, and the disk image includes LICENSE.txt.
 
 ## [0.6.0] — not yet tagged
 

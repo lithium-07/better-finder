@@ -75,6 +75,10 @@ make run-app      # build and open ./build/BetterFinder.app
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues as described in [SECURITY.md](SECURITY.md).
 
+## License
+
+BetterFinder is released under the [MIT License](LICENSE).
+
 ## Python prototype
 
 `betterfinder.py` is the original Finder-only experiment. It built symlink "views" with a LaunchAgent. It's kept for reference behind `make legacy-*`, and the native app never starts it.

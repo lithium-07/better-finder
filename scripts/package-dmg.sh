@@ -27,6 +27,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+cp LICENSE "$STAGE/LICENSE.txt"
 rm -f "$DMG"
 hdiutil create -quiet -volname "BetterFinder $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG"
 

@@ -2,7 +2,7 @@
 
 BetterFinder should help someone find a file they just downloaded, opened or edited, even if they cannot remember where they saved it. The first stable release targets macOS 14+ and direct distribution through GitHub.
 
-**v0.3–v0.6 (done in code; manual exit checks, a license and screenshots pending).** Next milestone: v0.7.
+**v0.3–v0.6 (done in code; manual exit checks and screenshots pending).** Next milestone: v0.7.
 
 **Original v0.3 goal.** Reproduce the missing Recents results before changing the index architecture. A successful release should let a tester download a PDF, leave it unopened, find it in All Activity and Downloaded, and reveal the original in Finder.
 
@@ -60,7 +60,7 @@ These are planning milestones. v0.1 and v0.2 describe existing work, without imp
 ## v0.6 — First external GitHub beta
 
 - [x] Make the native app the default install target. Move legacy Python commands behind explicit names and document cleanup of the old LaunchAgent. Preserve user files during uninstall. *Done: `make install` and `make uninstall`/`uninstall-all` for the native app; prototype commands are `make legacy-*`, `make legacy-uninstall` removes its LaunchAgent, and install warns if it is still present.*
-- [ ] Choose a license with maintainer approval. Add contribution, privacy and security guidance, a changelog and bug templates requesting redacted diagnostics. *Partly done: CONTRIBUTING, PRIVACY, SECURITY, CHANGELOG and issue and PR templates are in. **The license needs the maintainer's choice.***
+- [x] Choose a license with maintainer approval. Add contribution, privacy and security guidance, a changelog and bug templates requesting redacted diagnostics. *Done: MIT License (LICENSE), plus CONTRIBUTING, PRIVACY, SECURITY, CHANGELOG and issue and PR templates.*
 - [ ] Publish a quick start, screenshots using sample data, an unopened-download demo, troubleshooting steps, supported versions and known limitations. *Partly done: README quick start, Help › Add a Sample Download (the unopened-download demo), troubleshooting, supported versions and limitations. Screenshots with sample data still need someone at the screen.*
 - [x] Require passing core tests and a release build on the tagged commit. Embed version, build number and commit identity. Publish a GitHub prerelease with reproducible source-build instructions. Keep public binary distribution for v0.7. *Done: CI checks the embedded build identity; `.github/workflows/release.yml` tests, builds, checks the tag against VERSION and the embedded commit, and publishes a source-only prerelease with notes from CHANGELOG.*
 
