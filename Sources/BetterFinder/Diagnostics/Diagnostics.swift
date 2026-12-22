@@ -12,6 +12,16 @@ import Foundation
 enum Diagnostics {
     static func runIfRequested() {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--write-sample"), i + 1 < args.count {
+            // Used by scripts/recents-fixtures.sh to check Help › Add a Sample Download.
+            do {
+                print(try AppModel.writeSample(in: URL(fileURLWithPath: args[i + 1])).path)
+                exit(0)
+            } catch {
+                print("Failed: \(error.localizedDescription)")
+                exit(1)
+            }
+        }
         guard let index = args.firstIndex(of: "--dump") else { return }
         func option(_ name: String) -> String? {
             args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }

@@ -93,8 +93,6 @@ final class AppModel {
     // MARK: Folder access
 
     var access: [URL: AccessState] = [:]
-    var accessOnboarded = UserDefaults.standard.bool(forKey: "accessOnboarded")
-    var showAccessOnboarding = false
     /// Set when the current folder could not be read; permission problems get an access view.
     var folderError: String?
     var folderAccessDenied = false
@@ -168,7 +166,6 @@ final class AppModel {
             filters = FilterSettings()
         }
         favorites = (UserDefaults.standard.stringArray(forKey: "favorites") ?? []).map { URL(fileURLWithPath: $0) }
-        showAccessOnboarding = !accessOnboarded
         restoring = true
         selection = initialSelection()
         restoring = false

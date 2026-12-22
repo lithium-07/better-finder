@@ -16,10 +16,9 @@ extension AppModel {
     /// Guarded folders the user has explicitly not allowed. Their files are hidden everywhere.
     var deniedLocations: [URL] { accessLocations.filter { accessState(for: $0) == .denied } }
 
-    /// Checks every location. Before onboarding, checking would trigger the macOS prompts
-    /// unannounced, so it waits until the user chooses to continue.
+    /// Checks every location quietly. Where access was already granted nothing is shown; macOS only
+    /// prompts for a folder it has never asked about, using the reasons in Info.plist.
     func refreshAccess(thenReload: Bool = false) {
-        guard accessOnboarded else { return }
         let locations = accessLocations
         Task.detached(priority: .userInitiated) {
             var states: [URL: AccessState] = [:]
@@ -30,14 +29,6 @@ extension AppModel {
                 if changed || thenReload { self.reload(preservingRows: true) }
             }
         }
-    }
-
-    /// Called from the first-run sheet: requests each folder in turn (one macOS prompt each).
-    func completeAccessOnboarding() {
-        accessOnboarded = true
-        UserDefaults.standard.set(true, forKey: "accessOnboarded")
-        showAccessOnboarding = false
-        refreshAccess(thenReload: true)
     }
 
     func addAccessLocation() {

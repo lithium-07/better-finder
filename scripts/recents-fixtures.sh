@@ -27,14 +27,15 @@ touch -t "$(date -v-120d +%Y%m%d0000)" "$DIR/old-control.pdf"
 echo nested > "$DIR/nested/deeper/nested-note.txt"
 echo v1 > "$DIR/edited.md"; sleep 1; echo v2 >> "$DIR/edited.md"
 echo moved > "$DIR/moved-from/moved.txt"; mv "$DIR/moved-from/moved.txt" "$DIR/moved-to/"
+mkdir -p "$DIR/sample"; "$BIN" --write-sample "$DIR/sample" > /dev/null   # Help › Add a Sample Download
 
 echo "Waiting for Spotlight to index $DIR …"
 for i in $(seq 1 60); do
     count=$(mdfind -onlyin "$DIR" 'kMDItemContentTypeTree == "public.item"' | grep -c -v '/$' || true)
-    [ "$count" -ge 9 ] && break
+    [ "$count" -ge 11 ] && break
     sleep 2
 done
-[ "$count" -ge 9 ] || { echo "FAIL: Spotlight indexed only $count of 9 fixture items after 120 s"; exit 1; }
+[ "$count" -ge 11 ] || { echo "FAIL: Spotlight indexed only $count of 11 fixture items after 120 s"; exit 1; }
 
 failures=0
 check() { # description, view, pattern, expected count
@@ -50,6 +51,7 @@ check "edited file in All Activity"            activity "/edited.md" 1
 check "moved file at its new path"             activity "/moved-to/moved.txt" 1
 check "moved file not at its old path"         activity "/moved-from/moved.txt" 0
 check "nothing inferred as opened"             opened "BetterFinder-Fixtures" 0
+check "sample download in Downloaded"          downloaded "/sample/BetterFinder Sample.pdf" 1
 
 # Live updates: start watching, then add, rename and delete a file; each change must show up.
 LOG="$DIR/../BetterFinder-watch-$$.log"

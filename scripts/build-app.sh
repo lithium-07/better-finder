@@ -44,6 +44,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature so macOS will launch it locally.
-codesign --force --sign - "$APP" >/dev/null
+# Ad-hoc signature so macOS will launch it locally. By default an ad-hoc signature identifies the app
+# by this build's hash, so macOS's folder permissions (Privacy & Security › Files and Folders) stop
+# applying after every rebuild while System Settings still shows them as allowed. Pin the designated
+# requirement to the bundle identifier instead so permissions survive rebuilds. Release builds are
+# signed with a Developer ID instead (ROADMAP v0.7).
+codesign --force --sign - --requirements '=designated => identifier "com.betterfinder.app"' "$APP" >/dev/null
 echo "Built $APP ($VERSION, build $BUILD, $COMMIT)"

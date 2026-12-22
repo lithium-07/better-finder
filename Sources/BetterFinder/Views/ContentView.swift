@@ -38,7 +38,6 @@ struct ContentView: View {
         } message: { pending in
             Text(pending.message)
         }
-        .sheet(isPresented: $model.showAccessOnboarding) { AccessOnboardingSheet().environment(model) }
         .quickLookPreview($model.previewURL, in: model.selectedURLs)
         .alert("Rename", isPresented: Binding(
             get: { model.renameTarget != nil },
@@ -77,6 +76,7 @@ struct ViewNotices: View {
                 Image(systemName: "lock.fill").foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Files in \(model.deniedLocations.map { model.displayName(for: $0) }.formatted()) are hidden: BetterFinder isn’t allowed to read them.")
                     .foregroundStyle(.secondary)
+                    .help("Allow BetterFinder under Privacy & Security › Files and Folders. If it already shows as allowed, turn it off and on again.")
                 Spacer()
                 Button("Open System Settings") { FolderAccess.openPrivacySettings() }
                 Button("Check Again") { model.refreshAccess(thenReload: true) }

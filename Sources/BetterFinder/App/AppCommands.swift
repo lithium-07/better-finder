@@ -68,9 +68,10 @@ struct AppCommands: Commands {
             Button("Keyboard Shortcuts") {
                 NSWorkspace.shared.open(URL(string: "https://github.com/lithium-07/better-finder/blob/main/docs/shortcuts.md")!)
             }
+            Button("Add a Sample Download") { model.addSampleDownload() }
             Button("Recents Diagnostics") { openWindow(id: "diagnostics") }
             Button("Folder Access…") {
-                if model.accessOnboarded { openSettings() } else { model.showAccessOnboarding = true }
+                openSettings()
             }
         }
     }
