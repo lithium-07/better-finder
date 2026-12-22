@@ -83,15 +83,14 @@ struct StatusBar: View {
     var body: some View {
         HStack(spacing: 10) {
             if model.isLoading {
-                ProgressView().controlSize(.small)
+                Text("Loading…").foregroundStyle(.secondary)
             }
             if model.transferring { ProgressView().controlSize(.small) }
-            if let date = model.lastRefresh {
+            if !model.isLoading, let date = model.lastRefresh {
                 Text("Updated " + date.formatted(date: .omitted, time: .standard)).foregroundStyle(.secondary)
             }
             if let error = model.hotkeyError { Text(error) }
-            Text(summary)
-                .foregroundStyle(.secondary)
+            if !model.isLoading { Text(summary).foregroundStyle(.secondary) }
             Spacer()
             if model.showEverything {
                 Button("Showing everything · Restore filters") { model.showEverything = false }

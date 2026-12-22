@@ -9,8 +9,14 @@ struct SidebarView: View {
         List(selection: $model.selection) {
             Section("Recents") {
                 ForEach(RecentsKind.allCases) { kind in
-                    Label(kind.title, systemImage: kind.symbol)
-                        .tag(SidebarItem.recents(kind))
+                    Label {
+                        Text(kind.title)
+                    } icon: {
+                        Image(systemName: kind.symbol)
+                            .font(.system(size: kind == .opened ? 13 : 14, weight: .regular))
+                            .frame(width: 17, height: 17)
+                    }
+                    .tag(SidebarItem.recents(kind))
                 }
             }
 

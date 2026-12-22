@@ -128,6 +128,7 @@ final class AppModel {
     }
     var selectedIDs: Set<URL> = []
     var previewURL: URL?
+    private(set) var loadingMessage = ""
     var lastRefresh: Date?
     var searchError: String?
     var transferring = false
@@ -262,6 +263,7 @@ final class AppModel {
         watcher = nil
         rawItems = []
         isLoading = true
+        loadingMessage = "Searching Spotlight…"
         contentQuery = filters.searchContents && isSearching ? query : nil
         sourceIsSpotlightSearch = usesSpotlightSearch
 
@@ -272,6 +274,7 @@ final class AppModel {
             let since = filters.timeRange.cutoff()
             startSpotlight(SpotlightQueries.recents(kind, since: since), scope: home, gen: gen)
         } else if let folder = currentFolder {
+            loadingMessage = "Reading folder…"
             loadFolder(folder, gen: gen)
             watcher = FolderWatcher(url: folder) { [weak self] in
                 guard let self, self.generation == gen else { return }
@@ -335,6 +338,7 @@ final class AppModel {
         guard lastRefresh != nil else { return }
         let gen = generation
         let items = rawItems
+        if isLoading { loadingMessage = "Filtering and sorting \(items.count.formatted()) items…" }
         filterSequence += 1
         let sequence = filterSequence
         let settings = filters.adjusted(for: query, browsing: currentFolder != nil && !isSearching, peek: showEverything)

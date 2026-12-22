@@ -42,8 +42,22 @@ struct FileTableView: View {
             return model.drop(urls, into: folder)
         }
         .overlay {
-            if model.rows.isEmpty && !model.isLoading {
-                emptyState
+            if model.rows.isEmpty {
+                if model.isLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().controlSize(.regular)
+                        Text(model.loadingMessage).font(.headline)
+                        if model.currentRecents != nil && model.lastRefresh == nil {
+                            Text("Recent files will appear here as soon as the search finishes.")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .accessibilityElement(children: .combine)
+                } else {
+                    emptyState
+                }
             }
         }
         .onChange(of: model.selectedIDs) {
