@@ -67,7 +67,6 @@ When reporting a bug, paste the report from **Help › Recents Diagnostics**. It
 - Apple silicon only: macOS 14 and later. Intel Macs are not supported. macOS versions other than those in [docs/compatibility.md](docs/compatibility.md) are untested.
 - **Opened** only knows about files macOS recorded as opened, usually from Finder or the Dock. Files opened from inside an app's own Open dialog may not appear. This is the same limit Finder's Recents has.
 - Results come from Spotlight, so unindexed and Spotlight-excluded locations aren't shown, except for direct reads of `~/Downloads`.
-- Beta builds are built from source and signed ad hoc. Signed, notarized downloads come in 0.7.
 - Pins follow paths: pin a file again after moving it.
 
 ## Development
